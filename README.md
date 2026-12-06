@@ -128,7 +128,7 @@
 
 ---
 
-Last updated on November 5, 2026
+Last updated on November 21, 2026
 
 ![logo](https://unavatar.io/api/og ":id=banner")
 
@@ -142,7 +142,7 @@ Everything you need to serve avatars at scale:
 
 - **Versatile**: One endpoint rules 99 platforms and services — [TikTok](https://unavatar.io/docs#tiktok), [Instagram](https://unavatar.io/docs#instagram), [YouTube](https://unavatar.io/docs#youtube), [X/Twitter](https://unavatar.io/docs#xtwitter), [Gravatar](https://unavatar.io/docs#gravatar), and more — all queried the same way.
 
-- **Battle-tested**: Already serving 2.99 TB of avatars across 235.8M requests, with a 67% cache hit rate.
+- **Battle-tested**: Already serving 2.5 TB of avatars across 167.5M requests, with a 76% cache hit rate.
 
 - **Optimized**: Every image is compressed and optimized on-the-fly — smaller payloads at high quality, ready to drop straight into your site or app.
 
@@ -181,20 +181,20 @@ Your attribution link:
 Add this link on any page or surface displaying unavatar.io avatars:
 
 ```html
-<ahref="https://unavatar.io">Avatars provided by Unavatar</a>
+<a href="https://unavatar.io">Avatars provided by Unavatar</a>
 ```
 
 **Example**
 
 ```html
 
-<imgsrc="https://unavatar.io/github/kikobeats"alt="Kiko"/>
+  <img src="https://unavatar.io/github/kikobeats" alt="Kiko" />
 
-<imgsrc="https://unavatar.io/x/josebaseba"alt="Joseba"/>
+  <img src="https://unavatar.io/x/josebaseba" alt="Joseba" />
 
-<pclass="attribution">
+<p class="attribution">
 
-<ahref="https://unavatar.io">Avatars provided by Unavatar</a>
+  <a href="https://unavatar.io">Avatars provided by Unavatar</a>
 
 </p>
 ```
@@ -227,85 +227,85 @@ Anonymous requests work without authentication. They are limited to 25 requests/
 For [PRO](https://unavatar.io/checkout) users, the requests must include the API key as the `x-api-key` request header:
 
 ```html
-<imgsrc="https://unavatar.io/github/kikobeats"/>
+<img src="https://unavatar.io/github/kikobeats" />
 ```
 
 ```bash
-curl"https://unavatar.io/github/kikobeats"-H"x-api-key: YOUR_API_KEY"
+curl "https://unavatar.io/github/kikobeats" -H "x-api-key: YOUR_API_KEY"
 ```
 
 ```javascript
-awaitfetch('https://unavatar.io/github/kikobeats',{
+await fetch('https://unavatar.io/github/kikobeats', {
 
-headers:{
+  headers: {
 
-'x-api-key':'YOUR_API_KEY'
+    'x-api-key': 'YOUR_API_KEY'
 
-}
+  }
 
 })
 ```
 
 ```python
-importrequests
+import requests
 
-response=requests.get(
+response = requests.get(
 
-'https://unavatar.io/github/kikobeats',
+  'https://unavatar.io/github/kikobeats',
 
-headers={'x-api-key':'YOUR_API_KEY'}
+  headers={'x-api-key': 'YOUR_API_KEY'}
 
 )
 ```
 
 ```golang
-packagemain
+package main
 
-import"net/http"
+import "net/http"
 
-funcmain(){
+func main() {
 
-req,_:=http.NewRequest("GET","https://unavatar.io/github/kikobeats",nil)
+  req, _ := http.NewRequest("GET", "https://unavatar.io/github/kikobeats", nil)
 
-req.Header.Set("x-api-key","YOUR_API_KEY")
+  req.Header.Set("x-api-key", "YOUR_API_KEY")
 
-resp,_:=http.DefaultClient.Do(req)
+  resp, _ := http.DefaultClient.Do(req)
 
-deferresp.Body.Close()
+  defer resp.Body.Close()
 
 }
 ```
 
 ```ruby
-require'net/http'
+require 'net/http'
 
-require'uri'
+require 'uri'
 
-uri=URI('https://unavatar.io/github/kikobeats')
+uri = URI('https://unavatar.io/github/kikobeats')
 
-request=Net::HTTP::Get.new(uri)
+request = Net::HTTP::Get.new(uri)
 
-request['x-api-key']='YOUR_API_KEY'
+request['x-api-key'] = 'YOUR_API_KEY'
 
-response=Net::HTTP.start(uri.hostname,uri.port,use_ssl:true)do|http|
+response = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) do |http|
 
-http.request(request)
+  http.request(request)
 
 end
 ```
 
 ```php
-$ch=curl_init('https://unavatar.io/github/kikobeats');
+$ch = curl_init('https://unavatar.io/github/kikobeats');
 
-curl_setopt($ch,CURLOPT_HTTPHEADER,[
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
 
-'x-api-key: YOUR_API_KEY',
+  'x-api-key: YOUR_API_KEY',
 
 ]);
 
-curl_setopt($ch,CURLOPT_RETURNTRANSFER,true);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
-$response=curl_exec($ch);
+$response = curl_exec($ch);
 
 curl_close($ch);
 ```
@@ -321,13 +321,13 @@ Rate limit status can be verified using these response headers:
 | `x-rate-limit-reset`     | UTC epoch seconds when the current window resets               |
 
 ```bash
-curl-Ihttps://unavatar.io/github/kikobeats
+curl -I https://unavatar.io/github/kikobeats
 
-x-rate-limit-limit:25
+x-rate-limit-limit: 25
 
-x-rate-limit-remaining:24
+x-rate-limit-remaining: 24
 
-x-rate-limit-reset:1744243200
+x-rate-limit-reset: 1744243200
 ```
 
 ### Secret keys
@@ -337,85 +337,85 @@ Secret keys (`sk_`) are meant for server-side use only — never expose them pub
 Pass them via the `x-api-key` header:
 
 ```html
-<imgsrc="https://unavatar.io/github/kikobeats"/>
+<img src="https://unavatar.io/github/kikobeats" />
 ```
 
 ```bash
-curl"https://unavatar.io/github/kikobeats"-H"x-api-key: sk_YOUR_SECRET_KEY"
+curl "https://unavatar.io/github/kikobeats" -H "x-api-key: sk_YOUR_SECRET_KEY"
 ```
 
 ```javascript
-awaitfetch('https://unavatar.io/github/kikobeats',{
+await fetch('https://unavatar.io/github/kikobeats', {
 
-headers:{
+  headers: {
 
-'x-api-key':'sk_YOUR_SECRET_KEY'
+    'x-api-key': 'sk_YOUR_SECRET_KEY'
 
-}
+  }
 
 })
 ```
 
 ```python
-importrequests
+import requests
 
-response=requests.get(
+response = requests.get(
 
-'https://unavatar.io/github/kikobeats',
+  'https://unavatar.io/github/kikobeats',
 
-headers={'x-api-key':'sk_YOUR_SECRET_KEY'}
+  headers={'x-api-key': 'sk_YOUR_SECRET_KEY'}
 
 )
 ```
 
 ```golang
-packagemain
+package main
 
-import"net/http"
+import "net/http"
 
-funcmain(){
+func main() {
 
-req,_:=http.NewRequest("GET","https://unavatar.io/github/kikobeats",nil)
+  req, _ := http.NewRequest("GET", "https://unavatar.io/github/kikobeats", nil)
 
-req.Header.Set("x-api-key","sk_YOUR_SECRET_KEY")
+  req.Header.Set("x-api-key", "sk_YOUR_SECRET_KEY")
 
-resp,_:=http.DefaultClient.Do(req)
+  resp, _ := http.DefaultClient.Do(req)
 
-deferresp.Body.Close()
+  defer resp.Body.Close()
 
 }
 ```
 
 ```ruby
-require'net/http'
+require 'net/http'
 
-require'uri'
+require 'uri'
 
-uri=URI('https://unavatar.io/github/kikobeats')
+uri = URI('https://unavatar.io/github/kikobeats')
 
-request=Net::HTTP::Get.new(uri)
+request = Net::HTTP::Get.new(uri)
 
-request['x-api-key']='sk_YOUR_SECRET_KEY'
+request['x-api-key'] = 'sk_YOUR_SECRET_KEY'
 
-response=Net::HTTP.start(uri.hostname,uri.port,use_ssl:true)do|http|
+response = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) do |http|
 
-http.request(request)
+  http.request(request)
 
 end
 ```
 
 ```php
-$ch=curl_init('https://unavatar.io/github/kikobeats');
+$ch = curl_init('https://unavatar.io/github/kikobeats');
 
-curl_setopt($ch,CURLOPT_HTTPHEADER,[
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
 
-'x-api-key: sk_YOUR_SECRET_KEY',
+  'x-api-key: sk_YOUR_SECRET_KEY',
 
 ]);
 
-curl_setopt($ch,CURLOPT_RETURNTRANSFER,true);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
-$response=curl_exec($ch);
+$response = curl_exec($ch);
 
 curl_close($ch);
 ```
@@ -427,7 +427,7 @@ Publishable keys (`pk_`) are safe to use in client-side code. They can **only** 
 Pass them as a `token` query parameter, which makes them easy to use directly in HTML markup:
 
 ```html
-<imgsrc="https://unavatar.io/github/kikobeats?token=pk_YOUR_PUBLISHABLE_KEY"/>
+<img src="https://unavatar.io/github/kikobeats?token=pk_YOUR_PUBLISHABLE_KEY" />
 ```
 
 ### Domain restrictions
@@ -468,13 +468,13 @@ Every request has a cost in tokens (**\$0.010 per token**) based on the proxy ti
 The proxy tier used is returned in the `x-proxy-tier` response header, and the total cost in the `x-unavatar-cost` header.
 
 ```bash
-curl-I-H"x-api-key: sk_YOUR_SECRET_KEY"https://unavatar.io/instagram/kikobeats
+curl -I -H "x-api-key: sk_YOUR_SECRET_KEY" https://unavatar.io/instagram/kikobeats
 
-x-pricing-tier:pro
+x-pricing-tier: pro
 
-x-proxy-tier:origin
+x-proxy-tier: origin
 
-x-unavatar-cost:1
+x-unavatar-cost: 1
 ```
 
 To upgrade, visit [unavatar.io/checkout](https://unavatar.io/checkout) . After completing the payment, you'll receive an API key.
@@ -504,11 +504,11 @@ To check the cache status in real requests, inspect these response headers:
 | `cache-control`  | Shows cache policy and effective TTL (for example `public, max-age=3600` for `ttl=1h`). |
 
 ```bash
-curl-I-H"x-api-key: sk_YOUR_SECRET_KEY""https://unavatar.io/github/kikobeats?ttl=1h"
+curl -I -H "x-api-key: sk_YOUR_SECRET_KEY" "https://unavatar.io/github/kikobeats?ttl=1h"
 
-cache-control:public,max-age=3600
+cache-control: public, max-age=3600
 
-x-cache-status:HIT
+x-cache-status: HIT
 ```
 
 The same rule applies to anonymous requests: cache hits are free and do not consume the `25 requests/day` limit.
@@ -1598,21 +1598,21 @@ These headers help you understand pricing, limits, and request diagnostics.
 | `retry-after`            | Seconds until rate limit resets (only on 429 responses)   |
 
 ```bash
-curl-I-H"x-api-key: sk_YOUR_SECRET_KEY"https://unavatar.io/github/kikobeats
+curl -I -H "x-api-key: sk_YOUR_SECRET_KEY" https://unavatar.io/github/kikobeats
 
-x-pricing-tier:pro
+x-pricing-tier: pro
 
-x-timestamp:1744209600
+x-timestamp: 1744209600
 
-x-unavatar-cost:1
+x-unavatar-cost: 1
 
-x-proxy-tier:origin
+x-proxy-tier: origin
 
-x-rate-limit-limit:50
+x-rate-limit-limit: 50
 
-x-rate-limit-remaining:49
+x-rate-limit-remaining: 49
 
-x-rate-limit-reset:1744243200
+x-rate-limit-reset: 1744243200
 ```
 
 ## Response Errors
@@ -1672,7 +1672,7 @@ unavatar.io publishes machine-readable descriptions of the API so agents can dis
 The homepage, these docs and every provider page return markdown when requested with `Accept: text/markdown`:
 
 ```bash
-curl-H"Accept: text/markdown"https://unavatar.io/github
+curl -H "Accept: text/markdown" https://unavatar.io/github
 ```
 
 In browsers that support [WebMCP](https://webmachinelearning.github.io/webmcp/) , the site registers `get_avatar_url`, `resolve_avatar` and `list_providers` tools for in-page agents.
