@@ -1,7 +1,7 @@
 'use strict'
 
 const { $jsonld } = require('@metascraper/helpers')
-const { parse: parseSrcset } = require('srcset')
+const { parseSrcset } = require('srcset')
 
 const parseInput = require('../util/parse-subdomain')
 

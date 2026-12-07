@@ -1,6 +1,6 @@
 'use strict'
 
-const uniqueRandomArray = require('unique-random-array')
+const { default: uniqueRandomArray } = require('unique-random-array')
 
 /**
  * Dribbble answers 403 to crawler/bot user agents, so a real desktop

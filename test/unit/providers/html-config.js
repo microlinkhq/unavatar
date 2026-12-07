@@ -168,7 +168,7 @@ test('dribbble, reddit and telegram getters read expected HTML attributes', t =>
 
 test('soundcloud and substack provider options are derived from helper modules', t => {
   const soundcloud = proxyquire('../../../src/providers/soundcloud', {
-    'unique-random-array': () => () => 'mobile-agent'
+    'unique-random-array': { default: () => () => 'mobile-agent' }
   })({ createHtmlProvider, getOgImage })
 
   t.is(soundcloud.url('kikobeats'), 'https://soundcloud.com/kikobeats')

@@ -1,6 +1,6 @@
 'use strict'
 
-const uniqueRandomArray = require('unique-random-array')
+const { default: uniqueRandomArray } = require('unique-random-array')
 
 // Mobile user agents get a 403 from the members API.
 const randomDesktopUserAgent = uniqueRandomArray(

@@ -386,6 +386,31 @@ test('getAvatar throws when provider returns a non-absolute URL', async t => {
   t.is(error.provider, 'google')
 })
 
+test('getAvatar refuses a non-http absolute URL before fetching it', async t => {
+  for (const avatarUrl of [
+    'javascript:alert(1)',
+    'ftp://example.com/avatar.png',
+    'file:///etc/passwd'
+  ]) {
+    const provider = sinon.stub().resolves(avatarUrl)
+    const reachableUrl = sinon.stub()
+    reachableUrl.isReachable = sinon.stub().returns(true)
+
+    const { getAvatar } = createAuto({
+      constants: { REQUEST_TIMEOUT: 25000 },
+      providers: { google: provider },
+      providerTiers: { domain: [['google']] },
+      reachableUrl
+    })
+
+    const error = await t.throwsAsync(() =>
+      getAvatar(provider, 'google', 'input', {})
+    )
+    t.is(error.statusCode, 400, avatarUrl)
+    t.false(reachableUrl.called, avatarUrl)
+  }
+})
+
 test('getAvatar throws when the resolved URL is not reachable', async t => {
   const provider = sinon.stub().resolves('https://example.com/avatar.png')
   const reachableUrl = sinon
