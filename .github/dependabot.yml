@@ -4,6 +4,15 @@ updates:
     directory: '/'
     schedule:
       interval: daily
+    groups:
+      dependencies:
+        applies-to: version-updates
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
@@ -14,4 +23,12 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
-
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
