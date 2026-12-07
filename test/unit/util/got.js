@@ -42,7 +42,7 @@ const buildGot = ({
     'top-user-agents': ['agent-a', 'agent-b'],
     'unique-random-array': { default: uniqueRandomArray },
     'https-tls/hook': tlsHook,
-    got: { extend: gotExtend }
+    '@kikobeats/got': { extend: gotExtend }
   })
 
   const cacheableLookup = { lookup }

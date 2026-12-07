@@ -3,7 +3,7 @@
 const { default: uniqueRandomArray } = require('unique-random-array')
 const tlsHook = require('https-tls/hook')
 const uaHints = require('ua-hints')
-const got = require('got')
+const got = require('@kikobeats/got')
 
 const {
   RESERVED_ADDRESS_CODE,

@@ -1,7 +1,7 @@
 'use strict'
 
 const Tangerine = require('tangerine')
-const got = require('got')
+const got = require('@kikobeats/got')
 
 module.exports = ({ DNS_TIMEOUT, DNS_SERVERS }) =>
   new Tangerine(
