@@ -1,7 +1,7 @@
 'use strict'
 
 const { default: test } = require('ava')
-const CacheableLookup = require('cacheable-lookup')
+const { default: CacheableLookup } = require('cacheable-lookup')
 
 const createIsReservedIp = require('../../../src/util/is-reserved-ip')
 

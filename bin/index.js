@@ -2,7 +2,7 @@
 
 const { default: termImg } = require('term-img')
 const { STATUS_CODES } = require('http')
-const got = require('got')
+const got = require('@kikobeats/got')
 const mri = require('mri')
 
 module.exports = ({ baseUrl }) => {

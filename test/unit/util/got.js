@@ -7,7 +7,7 @@ const net = require('net')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const CacheableLookup = require('cacheable-lookup')
+const { default: CacheableLookup } = require('cacheable-lookup')
 const proxyquire = require('proxyquire').noCallThru().noPreserveCache()
 
 const createGot = require('../../../src/util/got')
@@ -40,9 +40,9 @@ const buildGot = ({
   const gotFactory = proxyquire('../../../src/util/got', {
     'ua-hints': uaHints,
     'top-user-agents': ['agent-a', 'agent-b'],
-    'unique-random-array': uniqueRandomArray,
+    'unique-random-array': { default: uniqueRandomArray },
     'https-tls/hook': tlsHook,
-    got: { extend: gotExtend }
+    '@kikobeats/got': { extend: gotExtend }
   })
 
   const cacheableLookup = { lookup }

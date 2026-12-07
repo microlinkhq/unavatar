@@ -1,11 +1,11 @@
 'use strict'
 
-const isAbsoluteUrl = require('is-absolute-url')
+const { default: isAbsoluteUrl } = require('is-absolute-url')
 const dataUriRegex = require('data-uri-regex')
 const stableRegex = require('stable-regex')
 const urlRegex = require('url-regex-safe')
 const isEmail = require('is-email-like')
-const pTimeout = require('p-timeout')
+const { default: pTimeout } = require('p-timeout')
 const pAny = require('p-any')
 
 const { RESERVED_ADDRESS_CODE } = require('../util/is-reserved-ip')
@@ -16,6 +16,7 @@ const ExtendableError = require('../util/error')
 const DATA_URI_REGEX = dataUriRegex()
 const DOMAIN_REGEX = urlRegex({ strict: false })
 const ENS_REGEX = /^[^\s/.][^\s/]*\.eth$/i
+const MIN_TIMEOUT_MS = 1
 
 const isHash = require('../util/is-hash')
 
@@ -110,12 +111,12 @@ const factory = ({
         throw error
       })
 
-    return pTimeout(promise, Math.max(0, deadline - Date.now())).catch(
-      error => {
-        error.provider = provider
-        throw error
-      }
-    )
+    return pTimeout(promise, {
+      milliseconds: Math.max(MIN_TIMEOUT_MS, deadline - Date.now())
+    }).catch(error => {
+      error.provider = provider
+      throw error
+    })
   }
 
   const raceTier = (tier, input, context, deadline) =>

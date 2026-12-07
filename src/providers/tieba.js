@@ -1,6 +1,6 @@
 'use strict'
 
-const uniqueRandomArray = require('unique-random-array')
+const { default: uniqueRandomArray } = require('unique-random-array')
 
 // Mobile user agents get an HTML page instead of the user_json payload.
 const randomDesktopUserAgent = uniqueRandomArray(

@@ -1,6 +1,6 @@
 'use strict'
 
-const uniqueRandomArray = require('unique-random-array')
+const { default: uniqueRandomArray } = require('unique-random-array')
 
 /**
  * SoundCloud is serving an old app for desktop users,

@@ -321,7 +321,7 @@ test('with the real got, response bodies are classified by status and shape', as
   t.teardown(() => server.close())
   const origin = `http://127.0.0.1:${server.address().port}`
 
-  const got = require('got').extend({ dnsCache: false })
+  const got = require('@kikobeats/got').extend({ dnsCache: false })
   const outcomes = {}
   const { createApiProvider } = require('../../../src/util/api-provider')({
     got,
