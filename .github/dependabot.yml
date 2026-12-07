@@ -4,6 +4,16 @@ updates:
     directory: '/'
     schedule:
       interval: daily
+    ignore:
+      - dependency-name: is-email-like
+        update-types:
+          - version-update:semver-major
+      - dependency-name: p-any
+        update-types:
+          - version-update:semver-major
+      - dependency-name: puppeteer
+        update-types:
+          - version-update:semver-major
     groups:
       dependencies:
         applies-to: version-updates
