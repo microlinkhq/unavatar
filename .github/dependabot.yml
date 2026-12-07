@@ -25,5 +25,10 @@ updates:
           - version-update:semver-patch
     groups:
       github-actions:
+        applies-to: version-updates
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
         patterns:
           - '*'
