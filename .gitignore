@@ -6,6 +6,7 @@ npm-debug.log
 .node_history
 yarn.lock
 package-lock.json
+pnpm-workspace.yaml
 
 ############################
 # tmp, editor & OS files
