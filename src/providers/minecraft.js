@@ -1,11 +1,18 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
+
 const MOJANG_PROFILE_API_URL =
   'https://api.minecraftservices.com/minecraft/profile/lookup'
 const MC_HEADS_AVATAR_URL = 'https://mc-heads.net/avatar'
 
 const UUID_RE =
   /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i
+
+const MISSING_PROFILE_STATUS_CODES = new Set([
+  httpStatus.BAD_REQUEST,
+  httpStatus.NOT_FOUND
+])
 
 const parseInput = input =>
   UUID_RE.test(input)
@@ -23,18 +30,20 @@ const getAvatar = (body, size) =>
     ? `${MC_HEADS_AVATAR_URL}/${body.id}/${size}`
     : undefined
 
-module.exports = ({ constants, got }) =>
-  async function minecraft (input) {
-    const { statusCode, body } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ constants, createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'minecraft',
+    url: getAvatarUrl,
+    resolve: async ({ providerUrl, request }) => {
+      const { body, statusCode } = await request(providerUrl)
+      if (MISSING_PROFILE_STATUS_CODES.has(statusCode)) return NOT_FOUND
+      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
+      return getAvatar(body, constants.AVATAR_SIZE)
+    }
+  })
 
-    if (statusCode >= 400) return
+factory.parseInput = parseInput
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body, constants.AVATAR_SIZE)
-  }
-
-module.exports.parseInput = parseInput
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

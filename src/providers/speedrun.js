@@ -11,22 +11,20 @@ const toStaticImageUrl = input => {
   return url.toString()
 }
 
-const getAvatar = body => {
-  const pic = body?.data?.assets?.image?.uri
-  return typeof pic === 'string' && pic ? toStaticImageUrl(pic) : undefined
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (!body?.data) return undefined
+  const pic = body.data.assets?.image?.uri
+  return typeof pic === 'string' && pic ? toStaticImageUrl(pic) : NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function speedrun (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'speedrun',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

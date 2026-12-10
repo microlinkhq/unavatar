@@ -2,10 +2,20 @@
 
 const { default: test } = require('ava')
 
-const { getAvatarUrl } = require('../../../src/providers/sketchfab')
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/sketchfab')
 
-const createSketchfab = got =>
-  require('../../../src/providers/sketchfab')({ got })
+const { getAvatar, getAvatarUrl } = factory
+
+const createSketchfab = (got, onFetch) =>
+  factory(createApiProviderCtx({ got, onFetch }))
+
+const CLOUDFLARE_CHALLENGE =
+  '<!DOCTYPE html><html lang="en-US"><head><title>Just a moment...</title></head></html>'
 
 const NASA_PROFILE = {
   username: 'NASA',
@@ -54,6 +64,15 @@ test('.getAvatarUrl strips a leading @ and encodes the username', t => {
   t.is(getAvatarUrl('a/b'), 'https://api.sketchfab.com/v3/users/@a%2Fb')
 })
 
+test('.getAvatar treats a user without avatar as not found', t => {
+  t.is(getAvatar({ body: { username: 'x' }, NOT_FOUND }), NOT_FOUND)
+})
+
+test('.getAvatar treats a body without username as an unexpected shape', t => {
+  t.is(getAvatar({ body: {}, NOT_FOUND }), undefined)
+  t.is(getAvatar({ body: undefined, NOT_FOUND }), undefined)
+})
+
 test('sketchfab resolves the largest avatar image', async t => {
   const sketchfab = createSketchfab(async (url, opts) => {
     t.is(url, 'https://api.sketchfab.com/v3/users/@nasa')
@@ -93,4 +112,32 @@ test('sketchfab returns undefined when the user is missing', async t => {
   }))
 
   t.is(await sketchfab('thisuserdoesnotexist-zq9x7k'), undefined)
+})
+
+test('sketchfab reports a definitive miss as not found, so it is not retried through a proxy', async t => {
+  let outcome
+  const provider = createSketchfab(
+    async () => ({ statusCode: 200, body: DEFAULT_AVATAR_PROFILE }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  )
+
+  t.is(await provider('areknet'), undefined)
+  t.is(outcome.value, NOT_FOUND)
+})
+
+test('sketchfab reports a Cloudflare 403 challenge as blocked, so onFetch can retry through a proxy', async t => {
+  let outcome
+  const provider = createSketchfab(
+    async () => ({ statusCode: 403, body: CLOUDFLARE_CHALLENGE }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return undefined
+    }
+  )
+
+  t.is(await provider('areknet'), undefined)
+  t.true(outcome.error.blocked)
 })

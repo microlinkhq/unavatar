@@ -3,13 +3,19 @@
 const { default: test } = require('ava')
 
 const {
-  parseInput,
-  getAvatarUrl,
-  getAvatar
-} = require('../../../src/providers/mixcloud')
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/mixcloud')
 
-const createMixcloud = got =>
-  require('../../../src/providers/mixcloud')({ got })
+const { parseInput, getAvatarUrl, getAvatar } = factory
+
+const createMixcloud = (got, onFetch) =>
+  factory(createApiProviderCtx({ got, onFetch }))
+
+const CLOUDFLARE_CHALLENGE =
+  '<!DOCTYPE html><html lang="en-US"><head><title>Just a moment...</title></head></html>'
 
 const THUMBNAILER_URL = 'https://thumbnailer.mixcloud.com/unsafe'
 const PROFILE_KEY = 'profile/2/7/9/e/c70a-cdba-4fb6-a57d-c16f5520fdc9'
@@ -41,20 +47,31 @@ test('.getAvatarUrl builds encoded user API URL', t => {
 test('.getAvatar picks the largest square picture', t => {
   t.is(
     getAvatar({
-      pictures: {
-        ...createPictures(PROFILE_KEY),
-        '1024wx1024h': `${THUMBNAILER_URL}/1024x1024/${PROFILE_KEY}`,
-        '1200wx628h': `${THUMBNAILER_URL}/1200x628/${PROFILE_KEY}`
-      }
+      body: {
+        username: 'spartacus',
+        pictures: {
+          ...createPictures(PROFILE_KEY),
+          '1024wx1024h': `${THUMBNAILER_URL}/1024x1024/${PROFILE_KEY}`,
+          '1200wx628h': `${THUMBNAILER_URL}/1200x628/${PROFILE_KEY}`
+        }
+      },
+      NOT_FOUND
     }),
     `${THUMBNAILER_URL}/1024x1024/${PROFILE_KEY}`
   )
 })
 
-test('.getAvatar returns undefined without pictures', t => {
-  t.is(getAvatar({}), undefined)
-  t.is(getAvatar({ pictures: {} }), undefined)
-  t.is(getAvatar(undefined), undefined)
+test('.getAvatar treats a user without pictures as not found', t => {
+  t.is(getAvatar({ body: { username: 'x' }, NOT_FOUND }), NOT_FOUND)
+  t.is(
+    getAvatar({ body: { username: 'x', pictures: {} }, NOT_FOUND }),
+    NOT_FOUND
+  )
+})
+
+test('.getAvatar treats a body without username as an unexpected shape', t => {
+  t.is(getAvatar({ body: {}, NOT_FOUND }), undefined)
+  t.is(getAvatar({ body: undefined, NOT_FOUND }), undefined)
 })
 
 test('mixcloud resolves the largest picture from the user profile', async t => {
@@ -99,4 +116,38 @@ test('mixcloud returns undefined when the user is missing', async t => {
   }))
 
   t.is(await mixcloud('zzqxnotarealuser98123'), undefined)
+})
+
+test('mixcloud reports a definitive miss as not found, so it is not retried through a proxy', async t => {
+  let outcome
+  const provider = createMixcloud(
+    async () => ({
+      statusCode: 200,
+      body: {
+        username: 'aaa_716',
+        pictures: createPictures('defaults/users/v2/0.png')
+      }
+    }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  )
+
+  t.is(await provider('aaa_716'), undefined)
+  t.is(outcome.value, NOT_FOUND)
+})
+
+test('mixcloud reports a Cloudflare 403 challenge as blocked, so onFetch can retry through a proxy', async t => {
+  let outcome
+  const provider = createMixcloud(
+    async () => ({ statusCode: 403, body: CLOUDFLARE_CHALLENGE }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return undefined
+    }
+  )
+
+  t.is(await provider('aaa_716'), undefined)
+  t.true(outcome.error.blocked)
 })

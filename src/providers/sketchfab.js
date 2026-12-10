@@ -11,29 +11,28 @@ const DEFAULT_AVATAR_UIDS = new Set([
 const getAvatarUrl = input =>
   `${API_URL}/@${encodeURIComponent(input.replace(/^@/, ''))}`
 
-const getAvatar = body => {
-  const avatar = body?.avatar
-  if (!avatar || DEFAULT_AVATAR_UIDS.has(avatar.uid)) return
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (!body?.username) return undefined
+
+  const avatar = body.avatar
+  if (!avatar || DEFAULT_AVATAR_UIDS.has(avatar.uid)) return NOT_FOUND
 
   const largest = (avatar.images ?? []).reduce(
     (best, image) => (image.width > (best?.width ?? 0) ? image : best),
     undefined
   )
 
-  return largest?.url || undefined
+  return largest?.url || NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function sketchfab (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'sketchfab',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory
