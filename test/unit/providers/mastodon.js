@@ -245,3 +245,20 @@ test('reports a 410 Gone account as not found', async t => {
   await createMastodon(got, async () => false, onFetch)('@someone@example.com')
   t.is(state.outcome.value, NOT_FOUND)
 })
+
+test('an account whose bio mentions an antibot vendor still resolves', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      id: '109338671910114622',
+      note: '<p>Formerly on the Sucuri Website Firewall team, captcha-delivery.com</p>',
+      avatar: 'https://media.example.social/avatars/alice.png'
+    })
+  })
+
+  t.is(
+    await createMastodon(got, async () => false)('@alice@example.social'),
+    'https://media.example.social/avatars/alice.png'
+  )
+})

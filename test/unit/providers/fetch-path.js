@@ -6,10 +6,24 @@ const path = require('path')
 
 const PROVIDERS_DIR = path.resolve(__dirname, '../../../src/providers')
 
-const ALLOWED_DIRECT_GOT = new Map([
+const OWN_FETCH_CLIENTS = [
+  /\bgot\b/,
+  /\breachableUrl\b/,
+  /require\('microlink\.io'\)/
+]
+
+const ALLOWED_OWN_FETCH = new Map([
   [
     'bimi',
     "bimi-url reads the logo URL from the domain's own DNS record and only checks it is reachable. It takes got.gotOpts to keep core's SSRF hooks, and there is no third-party API that could block the lookup."
+  ],
+  [
+    'duckduckgo',
+    'It only probes whether the public icon URL is reachable and returns that URL either way, so a block costs nothing and a proxy retry could not change the answer.'
+  ],
+  [
+    'microlink',
+    "It calls Microlink's own API, which runs its own proxy escalation and is billed through the Microlink key, not through onFetch."
   ]
 ])
 
@@ -20,30 +34,33 @@ const providerSources = readdirSync(PROVIDERS_DIR)
     source: readFileSync(path.join(PROVIDERS_DIR, file), 'utf8')
   }))
 
-const usesGotDirectly = source => /\bgot\b/.test(source)
+const fetchesOnItsOwn = source =>
+  OWN_FETCH_CLIENTS.some(pattern => pattern.test(source))
 
-const providersUsingGot = providerSources
-  .filter(({ source }) => usesGotDirectly(source))
+const providersFetchingOnTheirOwn = providerSources
+  .filter(({ source }) => fetchesOnItsOwn(source))
   .map(({ name }) => name)
 
 test('every provider fetches through createApiProvider or createHtmlProvider, so a block can retry through the proxy', t => {
-  const direct = providersUsingGot.filter(name => !ALLOWED_DIRECT_GOT.has(name))
+  const direct = providersFetchingOnTheirOwn.filter(
+    name => !ALLOWED_OWN_FETCH.has(name)
+  )
 
   t.deepEqual(
     direct,
     [],
-    `These providers call got directly. A 403, 429 or challenge page then turns into a silent miss that never reaches onFetch. Build them on createApiProvider({ url, getter }) or createApiProvider({ url, resolve: ({ request }) => ... }): ${direct.join(
+    `These providers fetch with their own client. A 403, 429 or challenge page then turns into a silent miss that never reaches onFetch. Build them on createApiProvider({ url, getter }) or createApiProvider({ url, resolve: ({ request }) => ... }): ${direct.join(
       ', '
     )}`
   )
 })
 
-test('every allowed exception still exists and still needs got', t => {
-  for (const [name, reason] of ALLOWED_DIRECT_GOT) {
+test('every allowed exception still exists and still fetches on its own', t => {
+  for (const [name, reason] of ALLOWED_OWN_FETCH) {
     t.true(reason.length > 0, `${name} needs a reason`)
     t.true(
-      providersUsingGot.includes(name),
-      `${name} no longer uses got: remove it from ALLOWED_DIRECT_GOT`
+      providersFetchingOnTheirOwn.includes(name),
+      `${name} no longer fetches on its own: remove it from ALLOWED_OWN_FETCH`
     )
   }
 })

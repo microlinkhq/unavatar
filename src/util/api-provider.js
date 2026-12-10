@@ -43,10 +43,13 @@ const swallowProviderMiss = error => {
   throw error
 }
 
-const isChallengePage = ({ url, statusCode, headers, body }) =>
+const JSON_DOCUMENT_START = /^\s*[{[]/
+
+const isChallengePage = ({ statusCode, headers, body }) =>
   typeof body === 'string' &&
   body !== '' &&
-  isAntibot({ url, statusCode, headers, body }).detected
+  !JSON_DOCUMENT_START.test(body) &&
+  isAntibot({ statusCode, headers, body }).detected
 
 const toTierGotOpts = ({ timeout, agent } = {}) => ({
   ...(agent && { agent }),
@@ -109,7 +112,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
 
       if (
         BLOCKED_STATUS_CODES.has(statusCode) ||
-        isChallengePage({ url: requestUrl, statusCode, headers, body }) ||
+        isChallengePage({ statusCode, headers, body }) ||
         isBlocked?.({ body, statusCode, headers })
       ) {
         log.error({ statusCode, status: 'blocked' })

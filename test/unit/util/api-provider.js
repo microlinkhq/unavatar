@@ -627,3 +627,44 @@ test('a 410 Gone is a definitive miss, never retried through a proxy', async t =
 
   t.is((await provider('closed-account', context)).value, NOT_FOUND)
 })
+
+test('a JSON body read as text is never scanned as a challenge, so user content cannot block a lookup', async t => {
+  const profile = JSON.stringify({
+    id: '1',
+    note: 'Formerly on the Sucuri Website Firewall team; we load captcha-delivery.com',
+    avatar: AVATAR_URL
+  })
+  const { provider } = createResolveProvider({
+    responses: [
+      {
+        statusCode: 200,
+        headers: { 'content-type': 'application/json' },
+        body: profile
+      }
+    ],
+    resolve: async ({ providerUrl, request }) =>
+      JSON.parse((await request(providerUrl, { responseType: 'text' })).body)
+        .avatar
+  })
+
+  t.is(await provider('alice'), AVATAR_URL)
+})
+
+test('a username that looks like an antibot vendor is never read as a challenge', async t => {
+  const { onFetch } = captureAttempt()
+  const { provider } = createResolveProvider({
+    url: () => 'https://social.example/api/v1/accounts/lookup?acct=funcaptcha',
+    responses: [
+      { statusCode: 404, headers: {}, body: '<html>Not found</html>' }
+    ],
+    resolve: async ({ providerUrl, request }) => {
+      const { statusCode } = await request(providerUrl, {
+        responseType: 'text'
+      })
+      return statusCode === 404 ? NOT_FOUND : undefined
+    },
+    onFetch
+  })
+
+  t.is((await provider('funcaptcha', context)).value, NOT_FOUND)
+})
