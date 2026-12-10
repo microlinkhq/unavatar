@@ -1,9 +1,6 @@
 'use strict'
 
-const httpStatus = require('../util/http-status')
-const parseJson = require('../util/parse-json')
-
-const { parseInput } = require('./mastodon')
+const { createFediverseProvider, parseInput } = require('./mastodon')
 
 const getAvatarUrl = ({ username, server }) =>
   `https://${server}/api/v3/user?username=${encodeURIComponent(username)}`
@@ -15,28 +12,11 @@ const getAvatar = ({ body, NOT_FOUND }) => {
   return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) =>
-  createApiProvider({
-    name: 'lemmy',
-    url: async input => {
-      const parsed = parseInput(input)
-      if (!parsed) return undefined
-      if (await isReservedIp(parsed.server)) return undefined
-      return getAvatarUrl(parsed)
-    },
-    resolve: async ({ providerUrl, request }) => {
-      const { statusCode, body } = await request(providerUrl, {
-        responseType: 'text'
-      })
-      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
-      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
-
-      const json = parseJson(body)
-      return json === undefined
-        ? NOT_FOUND
-        : getAvatar({ body: json, NOT_FOUND })
-    }
-  })
+const factory = createFediverseProvider({
+  name: 'lemmy',
+  getLookupUrl: getAvatarUrl,
+  getAvatar
+})
 
 factory.parseInput = parseInput
 factory.getAvatarUrl = getAvatarUrl

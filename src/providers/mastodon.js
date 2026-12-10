@@ -48,29 +48,38 @@ const getAvatar = ({ body, NOT_FOUND }) => {
   return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) =>
-  createApiProvider({
-    name: 'mastodon',
-    url: async input => {
-      const parsed = parseInput(input)
-      if (!parsed) return undefined
-      if (await isReservedIp(parsed.server)) return undefined
-      return getLookupUrl(parsed)
-    },
-    resolve: async ({ providerUrl, request }) => {
-      const { statusCode, body } = await request(providerUrl, {
-        responseType: 'text'
+const createFediverseProvider =
+  ({ name, getLookupUrl, getAvatar }) =>
+    ({ createApiProvider, isReservedIp, NOT_FOUND }) =>
+      createApiProvider({
+        name,
+        url: async input => {
+          const parsed = parseInput(input)
+          if (!parsed) return undefined
+          if (await isReservedIp(parsed.server)) return undefined
+          return getLookupUrl(parsed)
+        },
+        resolve: async ({ providerUrl, request }) => {
+          const { statusCode, body } = await request(providerUrl, {
+            responseType: 'text'
+          })
+          if (httpStatus.isMissing(statusCode)) return NOT_FOUND
+          if (statusCode >= httpStatus.BAD_REQUEST) return undefined
+
+          const json = parseJson(body)
+          return json === undefined
+            ? NOT_FOUND
+            : getAvatar({ body: json, NOT_FOUND })
+        }
       })
-      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
-      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
-      const json = parseJson(body)
-      return json === undefined
-        ? NOT_FOUND
-        : getAvatar({ body: json, NOT_FOUND })
-    }
-  })
+const factory = createFediverseProvider({
+  name: 'mastodon',
+  getLookupUrl,
+  getAvatar
+})
 
+factory.createFediverseProvider = createFediverseProvider
 factory.parseInput = parseInput
 factory.isValidServer = isValidServer
 factory.getLookupUrl = getLookupUrl
