@@ -72,7 +72,25 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'url-regex-safe'
 ]
 
-const NETWORK_BUILTINS = ['http', 'http2', 'https', 'net', 'tls', 'undici']
+const NETWORK_BUILTINS = [
+  'child_process',
+  'http',
+  'http2',
+  'https',
+  'net',
+  'tls',
+  'undici'
+]
+
+const BUILTINS_THAT_NEVER_FETCH = ['crypto', 'querystring']
+
+const FETCHING_IDENTIFIERS = [
+  'got',
+  'reachableUrl',
+  'fetch',
+  'WebSocket',
+  'EventSource'
+]
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -82,10 +100,7 @@ const requireOf = names =>
   )
 
 const OWN_FETCH_CLIENTS = [
-  /\bgot\b/,
-  /\breachableUrl\b/,
-  /\bfetch\s*\(/,
-  /globalThis\.fetch/,
+  new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b`),
   requireOf(FETCHING_MODULES),
   new RegExp(`require\\('(?:node:)?(?:${NETWORK_BUILTINS.join('|')})'\\)`)
 ]
@@ -112,8 +127,11 @@ const providerSources = readdirSync(PROVIDERS_DIR)
     source: readFileSync(path.join(PROVIDERS_DIR, file), 'utf8')
   }))
 
+const withoutComments = source =>
+  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+
 const fetchesOnItsOwn = source =>
-  OWN_FETCH_CLIENTS.some(pattern => pattern.test(source))
+  OWN_FETCH_CLIENTS.some(pattern => pattern.test(withoutComments(source)))
 
 const providersFetchingOnTheirOwn = providerSources
   .filter(({ source }) => fetchesOnItsOwn(source))
@@ -161,7 +179,12 @@ test('the guard recognises every way a provider can fetch on its own', t => {
     "const puppeteer = require('puppeteer')",
     "const reachableUrl = require('reachable-url')",
     "const net = require('node:net')",
-    "const tls = require('tls')"
+    "const tls = require('tls')",
+    "const { execFile } = require('node:child_process')",
+    'const send = fetch.call(globalThis, url)',
+    "const get = globalThis['fetch']",
+    'const socket = new WebSocket(url)',
+    'const events = new EventSource(url)'
   ]
 
   for (const snippet of snippets) {
@@ -172,6 +195,8 @@ test('the guard recognises every way a provider can fetch on its own', t => {
       "module.exports = ({ createApiProvider }) => createApiProvider({ name: 'x' })"
     )
   )
+  t.false(fetchesOnItsOwn('  // so we use each login to fetch full profiles.'))
+  t.false(fetchesOnItsOwn('/* got is injected by the factory */'))
 })
 
 const utilModules = readdirSync(UTIL_DIR)
@@ -213,5 +238,28 @@ test('the guard catches a provider that requires any fetching module, directly o
   }
   for (const name of MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER) {
     t.false(fetchesOnItsOwn(`const helper = require('${name}')`), name)
+  }
+})
+
+test('every builtin a provider requires is classified, so a raw network module cannot slip past the guard', t => {
+  const { builtinModules } = require('module')
+  const classified = new Set([
+    ...NETWORK_BUILTINS,
+    ...BUILTINS_THAT_NEVER_FETCH
+  ])
+  const required = new Set(
+    providerSources.flatMap(({ source }) =>
+      [...source.matchAll(/require\('(?:node:)?([^'/]+)[^']*'\)/g)].map(
+        ([, name]) => name
+      )
+    )
+  )
+  const unclassified = [...required].filter(
+    name => builtinModules.includes(name) && !classified.has(name)
+  )
+
+  t.deepEqual(unclassified, [])
+  for (const name of BUILTINS_THAT_NEVER_FETCH) {
+    t.true(required.has(name), `${name} is no longer required by a provider`)
   }
 })
