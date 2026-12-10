@@ -105,3 +105,10 @@ test('netease-music reports a Cloudflare 403 challenge as blocked, so onFetch ca
   t.is(await provider('999999999999'), undefined)
   t.true(outcome.error.blocked)
 })
+
+test('.getAvatar treats an avatarUrl that is not a string as not found', t => {
+  t.is(
+    getAvatar({ body: { profile: { avatarUrl: 42 } }, NOT_FOUND }),
+    NOT_FOUND
+  )
+})

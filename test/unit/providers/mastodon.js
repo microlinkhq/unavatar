@@ -262,3 +262,15 @@ test('an account whose bio mentions an antibot vendor still resolves', async t =
     'https://media.example.social/avatars/alice.png'
   )
 })
+
+test('mastodon escalates a 5xx instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const mastodon = createMastodon(
+    async () => ({ statusCode: 503, body: {} }),
+    async () => false,
+    state.onFetch
+  )
+
+  t.is(await mastodon('@Gargron@mastodon.social'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

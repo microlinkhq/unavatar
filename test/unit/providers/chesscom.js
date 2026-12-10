@@ -33,14 +33,30 @@ test('.getAvatarUrl encodes the username', t => {
 })
 
 test('.getAvatar returns the avatar', t => {
-  t.is(getAvatar({ body: { avatar: avatarUrl }, NOT_FOUND }), avatarUrl)
+  t.is(
+    getAvatar({ body: { username: 'hikaru', avatar: avatarUrl }, NOT_FOUND }),
+    avatarUrl
+  )
 })
 
 test('.getAvatar treats a missing or empty avatar as not found', t => {
-  t.is(getAvatar({ body: { username: 'chessnoob123' }, NOT_FOUND }), NOT_FOUND)
-  t.is(getAvatar({ body: { avatar: null }, NOT_FOUND }), NOT_FOUND)
-  t.is(getAvatar({ body: { avatar: '' }, NOT_FOUND }), NOT_FOUND)
-  t.is(getAvatar({ body: undefined, NOT_FOUND }), NOT_FOUND)
+  const username = 'chessnoob123'
+  t.is(getAvatar({ body: { username }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: { username, avatar: null }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: { username, avatar: '' }, NOT_FOUND }), NOT_FOUND)
+})
+
+test('.getAvatar treats a body that is not a player profile as empty, so onFetch can retry it', t => {
+  t.is(getAvatar({ body: undefined, NOT_FOUND }), undefined)
+  t.is(getAvatar({ body: '', NOT_FOUND }), undefined)
+  t.is(getAvatar({ body: { avatar: avatarUrl }, NOT_FOUND }), undefined)
+  t.is(
+    getAvatar({
+      body: { code: 0, message: 'An internal error has occurred.' },
+      NOT_FOUND
+    }),
+    undefined
+  )
 })
 
 test('chesscom resolves the avatar from the player API', async t => {
@@ -112,7 +128,7 @@ test('chesscom resolves through the proxy tier after the origin is blocked', asy
       tiers.push(tier)
       return tier === 'origin'
         ? { statusCode: 403, body: CLOUDFLARE_CHALLENGE }
-        : { statusCode: 200, body: { avatar: avatarUrl } }
+        : { statusCode: 200, body: { username: 'hikaru', avatar: avatarUrl } }
     },
     async ({ attempt }) => {
       const origin = await captureAttempt({ attempt })

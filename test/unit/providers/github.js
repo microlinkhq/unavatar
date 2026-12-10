@@ -460,8 +460,12 @@ const KIKO_EMAIL = 'josefrancisco.verdu@gmail.com'
 test('github leaves an email open to a proxy retry when a candidate profile fails, instead of calling it not found', async t => {
   const state = captureOutcome()
   const github = createGithub(async url => {
-    if (url.includes('/search/users?')) { return { body: { items: [{ login: 'Kikobeats' }] } } }
-    if (url.includes('/users/')) { return { statusCode: 502, body: { message: 'Server Error' } } }
+    if (url.includes('/search/users?')) {
+      return { body: { items: [{ login: 'Kikobeats' }] } }
+    }
+    if (url.includes('/users/')) {
+      return { statusCode: 502, body: { message: 'Server Error' } }
+    }
     if (url.includes('/search/commits?')) return { body: { items: [] } }
     throw new Error(`Unexpected URL: ${url}`)
   }, state.onFetch)
@@ -476,7 +480,9 @@ test('github never lets a proxy retry join a profile lookup in flight on another
   const outcomes = {}
   const github = createGithub(
     async (url, opts) => {
-      if (url.includes('/search/users?')) { return { body: { items: [{ login: 'Kikobeats' }] } } }
+      if (url.includes('/search/users?')) {
+        return { body: { items: [{ login: 'Kikobeats' }] } }
+      }
       if (url.includes('/search/commits?')) return { body: { items: [] } }
       if (url.includes('/users/')) {
         profileCalls.push(Boolean(opts.agent))
@@ -507,4 +513,15 @@ test('github never lets a proxy retry join a profile lookup in flight on another
   t.true(outcomes.origin.error.blocked)
   t.is(outcomes.datacenter.value, KIKO_PROFILE.avatar_url)
   t.deepEqual(profileCalls.sort(), [false, true])
+})
+
+test('github escalates a search that answers without an items list instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const github = createGithub(
+    async () => ({ statusCode: 200, body: {} }),
+    state.onFetch
+  )
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
 })

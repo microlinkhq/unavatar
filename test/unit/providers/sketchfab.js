@@ -141,3 +141,16 @@ test('sketchfab reports a Cloudflare 403 challenge as blocked, so onFetch can re
   t.is(await provider('areknet'), undefined)
   t.true(outcome.error.blocked)
 })
+
+test('.getAvatar treats a custom avatar without images as not found', t => {
+  t.is(
+    getAvatar({
+      body: {
+        username: 'NASA',
+        avatar: { uid: NASA_PROFILE.avatar.uid, images: [] }
+      },
+      NOT_FOUND
+    }),
+    NOT_FOUND
+  )
+})

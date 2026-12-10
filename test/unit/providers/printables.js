@@ -158,3 +158,17 @@ test('printables reports a Cloudflare 403 challenge as blocked', async t => {
   t.is(await printables('DukeDoks'), undefined)
   t.true(outcome.error.blocked)
 })
+
+test('printables escalates a 5xx instead of reporting not found', async t => {
+  let outcome
+  const printables = createPrintables(
+    async () => ({ statusCode: 503, body: {} }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  )
+
+  t.is(await printables('prusa'), undefined)
+  t.is(outcome.error.code, 'empty_getter_result')
+})

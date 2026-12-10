@@ -325,3 +325,66 @@ test('reports a 403 from the gitlab lookup as blocked', async t => {
   t.is(await npm('dmfay'), undefined)
   t.true(state.outcome.error.blocked)
 })
+
+const gitlabMaintainer = searchResponse(
+  'dmfay',
+  'git+https://gitlab.com/dmfay/massive-js.git'
+)
+
+test('escalates a gitlab user lookup that answers 5xx instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const npm = createNpmProvider({
+    got: createMockGot([
+      ['registry.npmjs.org', gitlabMaintainer],
+      [
+        'gitlab.com/api/v4',
+        { statusCode: 503, body: [{ avatar_url: 'https://gitlab.com/a.png' }] }
+      ]
+    ]),
+    onFetch: state.onFetch
+  })
+
+  t.is(await npm('dmfay'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('escalates a gitlab user lookup that answers without a list instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const npm = createNpmProvider({
+    got: createMockGot([
+      ['registry.npmjs.org', gitlabMaintainer],
+      ['gitlab.com/api/v4', { message: 'unexpected' }]
+    ]),
+    onFetch: state.onFetch
+  })
+
+  t.is(await npm('dmfay'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('reports a gitlab avatar_url that is not a string as not found', async t => {
+  const state = captureOutcome()
+  const npm = createNpmProvider({
+    got: createMockGot([
+      ['registry.npmjs.org', gitlabMaintainer],
+      ['gitlab.com/api/v4', [{ avatar_url: 42 }]]
+    ]),
+    onFetch: state.onFetch
+  })
+
+  t.is(await npm('dmfay'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('escalates a registry search that answers without objects instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const npm = createNpmProvider({
+    got: createMockGot([
+      ['registry.npmjs.org', { statusCode: 503, body: gitlabMaintainer }]
+    ]),
+    onFetch: state.onFetch
+  })
+
+  t.is(await npm('dmfay'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

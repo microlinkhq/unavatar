@@ -141,3 +141,12 @@ test('farcaster reports a 403 as blocked, so onFetch can retry through a proxy',
 
   t.true(outcome.error.blocked)
 })
+
+test('farcaster escalates a 5xx instead of reporting not found', async t => {
+  const outcome = await attemptOf(
+    async () => ({ statusCode: 503, body: {} }),
+    'dwr'
+  )
+
+  t.is(outcome.error.code, 'empty_getter_result')
+})

@@ -1,6 +1,6 @@
 'use strict'
 
-const httpStatus = require('../util/http-status')
+const resolveFirstAvatar = require('../util/first-avatar')
 
 const HUGGINGFACE_API_URL = 'https://huggingface.co/api'
 
@@ -16,31 +16,18 @@ const getAvatar = ({ body, NOT_FOUND }) => {
   return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-const factory = ({ createApiProvider, NOT_FOUND }) => {
-  const isAvatar = result => Boolean(result) && result !== NOT_FOUND
-
-  const fetchAvatar = async (request, url) => {
-    const { statusCode, body } = await request(url)
-    if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
-    if (statusCode >= httpStatus.BAD_REQUEST) return undefined
-    return getAvatar({ body, NOT_FOUND })
-  }
-
-  return createApiProvider({
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
     name: 'huggingface',
     url: getUserOverviewUrl,
-    resolve: async ({ input, providerUrl, request }) => {
-      const user = await fetchAvatar(request, providerUrl)
-      if (isAvatar(user)) return user
-
-      const organization = await fetchAvatar(
+    resolve: ({ input, providerUrl, request }) =>
+      resolveFirstAvatar({
         request,
-        getOrganizationOverviewUrl(input)
-      )
-      return organization === NOT_FOUND ? user : organization
-    }
+        urls: [providerUrl, getOrganizationOverviewUrl(input)],
+        getAvatar: body => getAvatar({ body, NOT_FOUND }),
+        NOT_FOUND
+      })
   })
-}
 
 factory.getOrganizationOverviewUrl = getOrganizationOverviewUrl
 factory.getUserOverviewUrl = getUserOverviewUrl

@@ -282,3 +282,26 @@ test('apple-store reports a challenge page on an id lookup as blocked', async t 
   t.is(await provider('id:284882215@es'), undefined)
   t.true(state.outcome.error.blocked)
 })
+
+test('apple-store escalates an app lookup that answers 5xx instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const provider = createAppleStore({
+    got: async () => ({ statusCode: 503, body: {} }),
+    onFetch: state.onFetch
+  })
+
+  t.is(await provider('id:310633997'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('apple-store escalates a name search without a results list instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const provider = createAppleStore({
+    got: request({}),
+    onFetch: state.onFetch,
+    itunesSearchCache: createSearchCache()
+  })
+
+  t.is(await provider('name:WhatsApp'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

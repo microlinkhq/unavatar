@@ -1,6 +1,7 @@
 'use strict'
 
 const httpStatus = require('../util/http-status')
+const parseJson = require('../util/parse-json')
 
 const { parseInput } = require('./mastodon')
 
@@ -12,12 +13,6 @@ const getAvatar = ({ body, NOT_FOUND }) => {
   if (!person) return undefined
   const pic = person.avatar
   return typeof pic === 'string' && pic ? pic : NOT_FOUND
-}
-
-const parseJson = text => {
-  try {
-    return JSON.parse(text)
-  } catch {}
 }
 
 const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) =>

@@ -269,3 +269,15 @@ test('a user whose posts mention an antibot vendor still resolves', async t => {
     'https://lemmy.example/pictrs/image/alice.png'
   )
 })
+
+test('lemmy escalates a 5xx instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const lemmy = createLemmy(
+    async () => ({ statusCode: 503, body: {} }),
+    undefined,
+    state.onFetch
+  )
+
+  t.is(await lemmy('ruud@lemmy.world'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

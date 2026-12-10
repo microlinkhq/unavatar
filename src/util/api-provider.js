@@ -5,6 +5,7 @@ const isAntibot = require('is-antibot')
 
 const httpStatus = require('./http-status')
 const ExtendableError = require('./error')
+const parseJson = require('./parse-json')
 const { NOT_FOUND } = require('./html-provider')
 
 const BLOCKED_STATUS_CODES = new Set([
@@ -43,19 +44,10 @@ const swallowProviderMiss = error => {
   throw error
 }
 
-const isJson = text => {
-  try {
-    JSON.parse(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
 const isChallengePage = ({ statusCode, headers, body }) =>
   typeof body === 'string' &&
   body !== '' &&
-  !isJson(body) &&
+  parseJson(body) === undefined &&
   isAntibot({ statusCode, headers, body }).detected
 
 const ESCALATION_CONTRACT = { throwHttpErrors: false, retry: { limit: 0 } }

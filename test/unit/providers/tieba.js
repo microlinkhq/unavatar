@@ -125,3 +125,14 @@ test('tieba reports a 403 as blocked', async t => {
   t.is(await tieba('Mojang'), undefined)
   t.true(state.outcome.error.blocked)
 })
+
+test('tieba escalates a 5xx with an empty body instead of reporting not found', async t => {
+  const state = onFetchCapturing()
+  const tieba = createTieba(
+    async () => ({ statusCode: 503, body: '' }),
+    state.onFetch
+  )
+
+  t.is(await tieba('Mojang'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

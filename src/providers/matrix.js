@@ -2,6 +2,7 @@
 
 const { isValidServer } = require('./mastodon')
 const httpStatus = require('../util/http-status')
+const parseJson = require('../util/parse-json')
 
 const DEFAULT_SERVER = 'matrix.org'
 const WELL_KNOWN_PATH = '/.well-known/matrix/client'
@@ -49,12 +50,6 @@ const getMediaUrl = (homeserverUrl, mxcUrl) => {
 }
 
 const getWellKnownUrl = server => `https://${server}${WELL_KNOWN_PATH}`
-
-const parseJson = text => {
-  try {
-    return JSON.parse(text)
-  } catch {}
-}
 
 const DEFINITIVE_PROFILE_MISSES = new Set([
   httpStatus.NOT_FOUND,

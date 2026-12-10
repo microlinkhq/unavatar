@@ -389,3 +389,38 @@ test('apple-music provider never caches a blocked iTunes search', async t => {
   )
   t.is(gotCalls, 2)
 })
+
+test('apple-music provider escalates an iTunes search without results, and still falls back to the query', async t => {
+  const outcomes = []
+  const provider = createProviderWith({
+    gotStub: async () => ({ statusCode: 200, body: {} }),
+    onFetch: async ({ attempt }) => {
+      const outcome = await captureAttempt({ attempt })
+      outcomes.push(outcome)
+      return outcome.value
+    }
+  })
+
+  const url = await provider('album:discovery')
+
+  t.is(url, 'https://music.apple.com/us/album/discovery')
+  t.is(outcomes.length, 1)
+  t.is(outcomes[0].error.code, 'empty_getter_result')
+})
+
+test('apple-music provider escalates an iTunes result with a non-numeric id instead of reporting not found', async t => {
+  const outcomes = []
+  const provider = createProviderWith({
+    gotStub: async () => ({ results: [{ collectionId: 'not-a-number' }] }),
+    onFetch: async ({ attempt }) => {
+      const outcome = await captureAttempt({ attempt })
+      outcomes.push(outcome)
+      return outcome.value
+    }
+  })
+
+  const url = await provider('album:discovery')
+
+  t.is(url, 'https://music.apple.com/us/album/discovery')
+  t.is(outcomes[0].error.code, 'empty_getter_result')
+})

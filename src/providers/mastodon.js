@@ -1,6 +1,7 @@
 'use strict'
 
 const httpStatus = require('../util/http-status')
+const parseJson = require('../util/parse-json')
 
 const isValidServer = server => {
   try {
@@ -45,12 +46,6 @@ const getAvatar = ({ body, NOT_FOUND }) => {
   if (body?.id === undefined) return undefined
   const pic = body.avatar
   return typeof pic === 'string' && pic ? pic : NOT_FOUND
-}
-
-const parseJson = text => {
-  try {
-    return JSON.parse(text)
-  } catch {}
 }
 
 const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) =>

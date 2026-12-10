@@ -185,3 +185,10 @@ test('codeforces rejects multiple handles without calling the API', async t => {
 
   t.is(await codeforces('tourist;test'), undefined)
 })
+
+test('.getAvatar treats a titlePhoto that is not a string as not found', t => {
+  t.is(
+    getAvatar({ body: { result: [{ titlePhoto: 42 }] }, NOT_FOUND }),
+    NOT_FOUND
+  )
+})

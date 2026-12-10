@@ -2,6 +2,9 @@
 
 const { default: uniqueRandomArray } = require('unique-random-array')
 
+const httpStatus = require('../util/http-status')
+const parseJson = require('../util/parse-json')
+
 // Mobile user agents get an HTML page instead of the user_json payload.
 const randomDesktopUserAgent = uniqueRandomArray(
   require('top-user-agents/desktop')
@@ -19,14 +22,6 @@ const getAvatar = body => {
   return portrait ? `${PORTRAIT_URL}/${portrait}` : undefined
 }
 
-const parseJson = text => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
 const isBlocked = ({ body }) => Boolean(body) && parseJson(body) === undefined
 
 const factory = ({ createApiProvider, NOT_FOUND }) =>
@@ -40,7 +35,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) =>
         responseType: 'text'
       })
 
-      if (statusCode >= 400) return undefined
+      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
       // Unknown users respond with an empty body, which is not valid JSON.
       if (!body) return NOT_FOUND
 

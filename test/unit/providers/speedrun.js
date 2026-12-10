@@ -162,3 +162,7 @@ test('speedrun reports a Cloudflare 403 challenge as blocked, so onFetch can ret
   t.is(await provider('cheese05'), undefined)
   t.true(outcome.error.blocked)
 })
+
+test('.getAvatar treats an image uri that is not a string as not found', t => {
+  t.is(getAvatar({ body: withImage(42), NOT_FOUND }), NOT_FOUND)
+})

@@ -1,6 +1,6 @@
 'use strict'
 
-const httpStatus = require('../util/http-status')
+const resolveFirstAvatar = require('../util/first-avatar')
 
 const GITLAB_API_URL = 'https://gitlab.com/api/v4'
 
@@ -22,28 +22,18 @@ const getAvatar = ({ body, NOT_FOUND }) => {
   return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-const factory = ({ createApiProvider, NOT_FOUND }) => {
-  const isAvatar = result => Boolean(result) && result !== NOT_FOUND
-
-  const fetchAvatar = async (request, url) => {
-    const { statusCode, body } = await request(url)
-    if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
-    if (statusCode >= httpStatus.BAD_REQUEST) return undefined
-    return getAvatar({ body, NOT_FOUND })
-  }
-
-  return createApiProvider({
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
     name: 'gitlab',
     url: getUserAvatarUrl,
-    resolve: async ({ input, providerUrl, request }) => {
-      const user = await fetchAvatar(request, providerUrl)
-      if (isAvatar(user)) return user
-
-      const group = await fetchAvatar(request, getGroupAvatarUrl(input))
-      return group === NOT_FOUND ? user : group
-    }
+    resolve: ({ input, providerUrl, request }) =>
+      resolveFirstAvatar({
+        request,
+        urls: [providerUrl, getGroupAvatarUrl(input)],
+        getAvatar: body => getAvatar({ body, NOT_FOUND }),
+        NOT_FOUND
+      })
   })
-}
 
 factory.getUserAvatarUrl = getUserAvatarUrl
 factory.getGroupAvatarUrl = getGroupAvatarUrl

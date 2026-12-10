@@ -1,6 +1,6 @@
 'use strict'
 
-const httpStatus = require('../util/http-status')
+const resolveFirstAvatar = require('../util/first-avatar')
 
 const API_URL = 'https://dev.to/api'
 
@@ -37,31 +37,19 @@ const getAvatar = ({ body, size, NOT_FOUND }) => {
   return `${prefix}${resizedOptions}/${encodedOriginalUrl}`
 }
 
-const factory = ({ constants, createApiProvider, NOT_FOUND }) => {
-  const isAvatar = result => Boolean(result) && result !== NOT_FOUND
-
-  const fetchAvatar = async (request, url) => {
-    const { statusCode, body } = await request(url)
-    if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
-    if (statusCode >= httpStatus.BAD_REQUEST) return undefined
-    return getAvatar({ body, size: constants.AVATAR_SIZE, NOT_FOUND })
-  }
-
-  return createApiProvider({
+const factory = ({ constants, createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
     name: 'devto',
     url: input => getUserAvatarUrl(parseInput(input)),
-    resolve: async ({ input, providerUrl, request }) => {
-      const user = await fetchAvatar(request, providerUrl)
-      if (isAvatar(user)) return user
-
-      const organization = await fetchAvatar(
+    resolve: ({ input, providerUrl, request }) =>
+      resolveFirstAvatar({
         request,
-        getOrganizationAvatarUrl(parseInput(input))
-      )
-      return organization === NOT_FOUND ? user : organization
-    }
+        urls: [providerUrl, getOrganizationAvatarUrl(parseInput(input))],
+        getAvatar: body =>
+          getAvatar({ body, size: constants.AVATAR_SIZE, NOT_FOUND }),
+        NOT_FOUND
+      })
   })
-}
 
 factory.parseInput = parseInput
 factory.getUserAvatarUrl = getUserAvatarUrl

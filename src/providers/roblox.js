@@ -1,5 +1,6 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
 const stringify = require('../util/stringify')
 
 const USERS_API_URL = 'https://users.roblox.com/v1/usernames/users'
@@ -55,7 +56,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) => {
       method: 'POST',
       json: { usernames: [username], excludeBannedUsers: true }
     })
-    if (statusCode >= 400) return undefined
+    if (statusCode >= httpStatus.BAD_REQUEST) return undefined
     return getUserId({ body, NOT_FOUND })
   }
 
@@ -70,7 +71,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) => {
       if (userId === NOT_FOUND || userId === undefined) return userId
 
       const { body, statusCode } = await request(getAvatarUrl(userId))
-      if (statusCode >= 400) return undefined
+      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
       return getAvatar({ body, NOT_FOUND })
     }

@@ -4,6 +4,7 @@ const {
   createGetSearchResults,
   getSearchUrl
 } = require('../util/itunes-search')
+const httpStatus = require('../util/http-status')
 
 const ITUNES_LOOKUP_URL = 'https://itunes.apple.com/lookup'
 const COUNTRY_CODE_REGEX = /^[a-z]{2}$/i
@@ -77,7 +78,7 @@ const getArtworkOrNotFound = ({ result, NOT_FOUND }) =>
 
 const getAppAvatar = async ({ request, id, country, NOT_FOUND }) => {
   const { body, statusCode } = await request(getAppLookupUrl({ id, country }))
-  if (statusCode >= 400) return undefined
+  if (statusCode >= httpStatus.BAD_REQUEST) return undefined
   const results = body?.results
   if (!Array.isArray(results)) return undefined
   return getArtworkOrNotFound({ result: results[0], NOT_FOUND })

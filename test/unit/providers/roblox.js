@@ -248,3 +248,31 @@ test('roblox reports a 429 on the username lookup as blocked', async t => {
   t.true(outcome.error.blocked)
   t.is(outcome.error.statusCode, 429)
 })
+
+const robloxOutcome = async (got, input) => {
+  let outcome
+  const roblox = createRoblox(got, async ({ attempt }) => {
+    outcome = await captureAttempt({ attempt })
+    return outcome.value
+  })
+  await roblox(input)
+  return outcome
+}
+
+test('roblox escalates a username lookup that answers 5xx instead of reporting not found', async t => {
+  const outcome = await robloxOutcome(
+    async () => ({ statusCode: 503, body: {} }),
+    'builderman'
+  )
+
+  t.is(outcome.error.code, 'empty_getter_result')
+})
+
+test('roblox escalates a thumbnail lookup that answers 5xx instead of reporting not found', async t => {
+  const outcome = await robloxOutcome(
+    async () => ({ statusCode: 503, body: {} }),
+    'id:156'
+  )
+
+  t.is(outcome.error.code, 'empty_getter_result')
+})

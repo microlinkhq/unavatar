@@ -144,3 +144,17 @@ test('huggingface reports a 403 on the organization lookup as blocked', async t 
   t.is(await createHuggingFace(got, state.onFetch)('deepseek-ai'), undefined)
   t.true(state.outcome.error.blocked)
 })
+
+test('huggingface escalates a user 5xx when no organization matches, instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const huggingface = createHuggingFace(
+    async url =>
+      url.includes('/users/')
+        ? { statusCode: 503, body: {} }
+        : { statusCode: 404, body: { error: 'not found' } },
+    state.onFetch
+  )
+
+  t.is(await huggingface('julien-c'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

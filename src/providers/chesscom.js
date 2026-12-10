@@ -6,7 +6,8 @@ const getAvatarUrl = input =>
   `${API_URL}/${encodeURIComponent(input.toLowerCase())}`
 
 const getAvatar = ({ body, NOT_FOUND }) => {
-  const pic = body?.avatar
+  if (typeof body?.username !== 'string') return undefined
+  const pic = body.avatar
   return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 

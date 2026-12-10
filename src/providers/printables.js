@@ -1,5 +1,7 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
+
 const API_URL = 'https://api.printables.com/graphql/'
 const MEDIA_URL = 'https://media.printables.com'
 
@@ -42,7 +44,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) =>
         headers: { origin: 'https://www.printables.com' }
       })
 
-      if (statusCode >= 400) return undefined
+      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
       return getAvatar({ body, handle, NOT_FOUND })
     }

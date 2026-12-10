@@ -262,3 +262,17 @@ test('provider passes the request context to both lookups', async t => {
   t.is(contexts.length, 2)
   t.true(contexts.every(({ req }) => req === context.req))
 })
+
+test('discord escalates an invite API 5xx instead of reporting not found', async t => {
+  let outcome
+  const discord = createDiscord({
+    got: async () => ({ statusCode: 503, body: {} }),
+    onFetch: async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  })
+
+  t.is(await discord('eret'), undefined)
+  t.is(outcome.error.code, 'empty_getter_result')
+})
