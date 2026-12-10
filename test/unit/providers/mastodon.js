@@ -11,7 +11,7 @@ const {
 } = require('../helpers/create-api-provider')
 const factory = require('../../../src/providers/mastodon')
 
-const { parseInput, isValidServer, getAvatar, getLookupUrl } = factory
+const { parseInput, isValidServer, getAvatar, getAvatarUrl } = factory
 
 const captureOutcome = () => {
   const state = {}
@@ -73,9 +73,9 @@ const createMastodon = (got, isReservedIp, onFetch) =>
     createApiProviderCtx({ got: withTextBodies(got), isReservedIp, onFetch })
   )
 
-test('.getLookupUrl builds the instance lookup API URL', t => {
+test('.getAvatarUrl builds the instance lookup API URL', t => {
   t.is(
-    getLookupUrl({ username: 'a&b', server: 'indieweb.social' }),
+    getAvatarUrl({ username: 'a&b', server: 'indieweb.social' }),
     'https://indieweb.social/api/v1/accounts/lookup?acct=a%26b'
   )
 })

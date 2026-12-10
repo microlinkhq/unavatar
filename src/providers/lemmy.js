@@ -14,7 +14,7 @@ const getAvatar = ({ body, NOT_FOUND }) => {
 
 const factory = createFediverseProvider({
   name: 'lemmy',
-  getLookupUrl: getAvatarUrl,
+  getAvatarUrl,
   getAvatar
 })
 

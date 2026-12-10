@@ -23,6 +23,8 @@ A `createApiProvider` getter returns one of three things, and the choice decides
 - `NOT_FOUND` — the account does not exist or has no avatar. Never retried, so it spends no proxy tier. Use it only for answers the API gives about the account itself (a 404, a "user missing" code, a placeholder avatar).
 - `undefined` — the response is not recognizable. Retried through the next proxy tier.
 
-A response with status 404 is `NOT_FOUND`, 403/429 or a non-JSON 200 is blocked, and any other status ≥ 400 is retried, all before the getter runs. Inputs the upstream rejects on their shape (e.g. deezer 403s on whitespace) should resolve to `undefined` before any request, so they never reach a paid proxy tier.
+A response with status 404 or 410 is `NOT_FOUND`, 403/429, a non-JSON 200 or a challenge page `is-antibot` recognizes is blocked, and any other status ≥ 400 is retried, all before the getter runs. When the lookup needs more than one GET with a JSON getter (several requests, POST, HEAD, a text body, an API-specific not-found status), pass `resolve({ input, providerUrl, request })` instead of `getter`. `request(url, opts)` is `got` bound to the current proxy tier, so every request of the lookup runs through the same tier and reports blocks the same way; `resolve` returns the same three values as a getter. Reuse `util/first-avatar` for a user-then-organization lookup and `util/parse-json` for a JSON body read as text. A `url` that returns `undefined` skips the lookup without a request.
+
+Inputs the upstream rejects on their shape (e.g. deezer 403s on whitespace) should resolve to `undefined` before any request, so they never reach a paid proxy tier.
 
 Exports should be `module.exports.getAvatarUrl`, `module.exports.getAvatar`, `module.exports.parseInput` (and `isBlocked` for JSON providers). Update corresponding test files in `test/unit/providers/` when renaming.

@@ -37,7 +37,7 @@ const parseInput = input => {
   }
 }
 
-const getLookupUrl = ({ username, server }) =>
+const getAvatarUrl = ({ username, server }) =>
   `https://${server}/api/v1/accounts/lookup?acct=${encodeURIComponent(
     username
   )}`
@@ -49,7 +49,7 @@ const getAvatar = ({ body, NOT_FOUND }) => {
 }
 
 const createFediverseProvider =
-  ({ name, getLookupUrl, getAvatar }) =>
+  ({ name, getAvatarUrl, getAvatar }) =>
     ({ createApiProvider, isReservedIp, NOT_FOUND }) =>
       createApiProvider({
         name,
@@ -57,7 +57,7 @@ const createFediverseProvider =
           const parsed = parseInput(input)
           if (!parsed) return undefined
           if (await isReservedIp(parsed.server)) return undefined
-          return getLookupUrl(parsed)
+          return getAvatarUrl(parsed)
         },
         resolve: async ({ providerUrl, request }) => {
           const { statusCode, body } = await request(providerUrl, {
@@ -75,14 +75,14 @@ const createFediverseProvider =
 
 const factory = createFediverseProvider({
   name: 'mastodon',
-  getLookupUrl,
+  getAvatarUrl,
   getAvatar
 })
 
 factory.createFediverseProvider = createFediverseProvider
 factory.parseInput = parseInput
 factory.isValidServer = isValidServer
-factory.getLookupUrl = getLookupUrl
+factory.getAvatarUrl = getAvatarUrl
 factory.getAvatar = getAvatar
 
 module.exports = factory
