@@ -63,11 +63,13 @@ const DEFINITIVE_PROFILE_MISSES = new Set([
 
 const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
   const getHomeserverUrl = async ({ request, server, wellKnownUrl }) => {
-    const { statusCode, body } = await request(wellKnownUrl, {
+    const response = await request(wellKnownUrl, {
       responseType: 'text'
-    })
+    }).catch(() => undefined)
     const wellKnown =
-      statusCode < httpStatus.BAD_REQUEST ? parseJson(body) : undefined
+      response?.statusCode < httpStatus.BAD_REQUEST
+        ? parseJson(response.body)
+        : undefined
 
     const homeserverUrl = parseHomeserverUrl(
       wellKnown?.['m.homeserver']?.base_url

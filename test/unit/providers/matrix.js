@@ -353,28 +353,6 @@ test('leaves a server error on the profile open to a proxy retry', async t => {
   t.false(state.outcome.error.blocked)
 })
 
-for (const [label, blockedUrl] of [
-  ['well-known', WELL_KNOWN_URL],
-  ['profile', PROFILE_URL]
-]) {
-  test(`reports a 403 challenge on the ${label} request as blocked`, async t => {
-    const got = createGot({
-      ...matrixOrgRoutes,
-      [blockedUrl]: {
-        statusCode: 403,
-        body: '<html><title>Just a moment...</title></html>'
-      }
-    })
-    const state = captureOutcome()
-
-    t.is(
-      await createMatrix(got, undefined, state.onFetch)('@matthew:matrix.org'),
-      undefined
-    )
-    t.true(state.outcome.error.blocked)
-  })
-}
-
 test('reports a well-known delegation to a reserved address as not found, so no proxy tier retries it', async t => {
   const got = createGot({
     'https://attacker.com/.well-known/matrix/client': {
@@ -404,4 +382,61 @@ test('checks the server for SSRF before onFetch runs any tier', async t => {
 
   t.is(await matrix('@user:169.254.169.254'), undefined)
   t.deepEqual(got.calls, [])
+})
+
+const NEVARRO_PROFILE_URL =
+  'https://nevarro.space/_matrix/client/v3/profile/%40sumner%3Anevarro.space/avatar_url'
+const NEVARRO_AVATAR_URL =
+  'https://nevarro.space/_matrix/media/v3/download/nevarro.space/mXyVlvxciYhhWIILeUbqtYoJ'
+
+for (const [label, wellKnown] of [
+  [
+    'a network error',
+    Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' })
+  ],
+  ['a 403', { statusCode: 403, body: '<html>Forbidden</html>' }],
+  ['a 429', { statusCode: 429, body: { errcode: 'M_LIMIT_EXCEEDED' } }]
+]) {
+  test(`falls back to the server name when well-known fails with ${label}, as it is only a discovery hint`, async t => {
+    const got = createGot({
+      'https://nevarro.space/.well-known/matrix/client': wellKnown,
+      [NEVARRO_PROFILE_URL]: {
+        statusCode: 200,
+        body: { avatar_url: 'mxc://nevarro.space/mXyVlvxciYhhWIILeUbqtYoJ' }
+      }
+    })
+
+    t.is(await createMatrix(got)('@sumner:nevarro.space'), NEVARRO_AVATAR_URL)
+  })
+}
+
+const CHALLENGE = {
+  statusCode: 403,
+  body: '<html><title>Just a moment...</title></html>'
+}
+
+test('reports a 403 challenge on the profile request as blocked', async t => {
+  const got = createGot({ ...matrixOrgRoutes, [PROFILE_URL]: CHALLENGE })
+  const state = captureOutcome()
+
+  t.is(
+    await createMatrix(got, undefined, state.onFetch)('@matthew:matrix.org'),
+    undefined
+  )
+  t.true(state.outcome.error.blocked)
+})
+
+test('reports a challenged server as blocked through its fallback profile request', async t => {
+  const got = createGot({
+    'https://nevarro.space/.well-known/matrix/client': CHALLENGE,
+    [NEVARRO_PROFILE_URL]: CHALLENGE
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
+  t.true(state.outcome.error.blocked)
+  t.deepEqual(got.calls, [
+    'https://nevarro.space/.well-known/matrix/client',
+    NEVARRO_PROFILE_URL
+  ])
 })
