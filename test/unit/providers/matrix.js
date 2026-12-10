@@ -2,7 +2,14 @@
 
 const { default: test } = require('ava')
 
-const { parseInput, getMediaUrl } = require('../../../src/providers/matrix')
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/matrix')
+
+const { parseInput, getMediaUrl } = factory
 
 const WELL_KNOWN_URL = 'https://matrix.org/.well-known/matrix/client'
 const HOMESERVER_URL = 'https://matrix-client.matrix.org'
@@ -11,20 +18,41 @@ const PROFILE_URL =
 const AVATAR_URL =
   'https://matrix-client.matrix.org/_matrix/media/v3/download/matrix.org/oUxxDyzQOHdVDMxgwFzyCWEe'
 
+const toWire = ({ statusCode, body }) => ({
+  statusCode,
+  body: typeof body === 'string' ? body : JSON.stringify(body)
+})
+
 const createGot = routes => {
   const calls = []
   const got = async (url, opts) => {
     calls.push(url)
+    got.opts.push(opts)
     const route = routes[url]
     if (route instanceof Error) throw route
-    return route ?? { statusCode: 404, body: { errcode: 'M_NOT_FOUND' } }
+    return toWire(
+      route ?? { statusCode: 404, body: { errcode: 'M_NOT_FOUND' } }
+    )
   }
   got.calls = calls
+  got.opts = []
   return got
 }
 
-const createMatrix = (got, isReservedIp = async () => false) =>
-  require('../../../src/providers/matrix')({ got, isReservedIp })
+const createMatrix = (got, isReservedIp = async () => false, onFetch) =>
+  factory(createApiProviderCtx({ got, isReservedIp, onFetch }))
+
+const captureOutcome = () => {
+  const state = {}
+  state.onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+  return state
+}
+
+const MASTODON_404_PAGE =
+  '<!DOCTYPE html><html><head><title>The page you are looking for isn&#39;t here.</title></head></html>'
 
 const matrixOrgRoutes = {
   [WELL_KNOWN_URL]: {
@@ -146,9 +174,12 @@ test('falls back to the server name when well-known is missing', async t => {
   )
 })
 
-test('falls back to the server name when well-known fails', async t => {
+test('falls back to the server name when well-known is an HTML page', async t => {
   const got = createGot({
-    'https://example.org/.well-known/matrix/client': new Error('ParseError'),
+    'https://example.org/.well-known/matrix/client': {
+      statusCode: 200,
+      body: '<!DOCTYPE html><html><body>app shell</body></html>'
+    },
     'https://example.org/_matrix/client/v3/profile/%40user%3Aexample.org/avatar_url':
       { statusCode: 200, body: { avatar_url: 'mxc://example.org/abc123' } }
   })
@@ -244,4 +275,133 @@ test('ignores a well-known homeserver with a non-http scheme', async t => {
     'https://example.org/.well-known/matrix/client',
     'https://example.org/_matrix/client/v3/profile/%40user%3Aexample.org/avatar_url'
   ])
+})
+
+test('falls back to the server name when well-known is an HTML 404 page', async t => {
+  const got = createGot({
+    'https://example.org/.well-known/matrix/client': {
+      statusCode: 404,
+      body: MASTODON_404_PAGE
+    },
+    'https://example.org/_matrix/client/v3/profile/%40user%3Aexample.org/avatar_url':
+      { statusCode: 200, body: { avatar_url: 'mxc://example.org/abc123' } }
+  })
+  const state = captureOutcome()
+
+  t.is(
+    await createMatrix(got, undefined, state.onFetch)('@user:example.org'),
+    'https://example.org/_matrix/media/v3/download/example.org/abc123'
+  )
+})
+
+test('requests well-known and profile as text, so an HTML page is never read as a block', async t => {
+  const got = createGot(matrixOrgRoutes)
+
+  await createMatrix(got)('@matthew:matrix.org')
+  t.deepEqual(
+    got.opts.map(({ responseType }) => responseType),
+    ['text', 'text']
+  )
+})
+
+test('reports a missing user as not found, so it is not retried through a proxy', async t => {
+  const got = createGot({ [WELL_KNOWN_URL]: matrixOrgRoutes[WELL_KNOWN_URL] })
+  const state = captureOutcome()
+
+  await createMatrix(
+    got,
+    undefined,
+    state.onFetch
+  )('@nosuchuserxyz123abc:matrix.org')
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('reports a user without avatar as not found', async t => {
+  const got = createGot({
+    [WELL_KNOWN_URL]: matrixOrgRoutes[WELL_KNOWN_URL],
+    [PROFILE_URL]: { statusCode: 200, body: {} }
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@matthew:matrix.org')
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('reports a server without matrix as not found instead of a block', async t => {
+  const got = createGot({
+    'https://example.org/.well-known/matrix/client': {
+      statusCode: 404,
+      body: MASTODON_404_PAGE
+    },
+    'https://example.org/_matrix/client/v3/profile/%40user%3Aexample.org/avatar_url':
+      { statusCode: 404, body: MASTODON_404_PAGE }
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@user:example.org')
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('leaves a server error on the profile open to a proxy retry', async t => {
+  const got = createGot({
+    [WELL_KNOWN_URL]: matrixOrgRoutes[WELL_KNOWN_URL],
+    [PROFILE_URL]: { statusCode: 502, body: '<html>Bad Gateway</html>' }
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@matthew:matrix.org')
+  t.false(state.outcome.error.blocked)
+})
+
+for (const [label, blockedUrl] of [
+  ['well-known', WELL_KNOWN_URL],
+  ['profile', PROFILE_URL]
+]) {
+  test(`reports a 403 challenge on the ${label} request as blocked`, async t => {
+    const got = createGot({
+      ...matrixOrgRoutes,
+      [blockedUrl]: {
+        statusCode: 403,
+        body: '<html><title>Just a moment...</title></html>'
+      }
+    })
+    const state = captureOutcome()
+
+    t.is(
+      await createMatrix(got, undefined, state.onFetch)('@matthew:matrix.org'),
+      undefined
+    )
+    t.true(state.outcome.error.blocked)
+  })
+}
+
+test('reports a well-known delegation to a reserved address as not found, so no proxy tier retries it', async t => {
+  const got = createGot({
+    'https://attacker.com/.well-known/matrix/client': {
+      statusCode: 200,
+      body: { 'm.homeserver': { base_url: 'http://169.254.169.254' } }
+    }
+  })
+  const state = captureOutcome()
+  const matrix = createMatrix(
+    got,
+    async hostname => hostname === '169.254.169.254',
+    state.onFetch
+  )
+
+  t.is(await matrix('@user:attacker.com'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+  t.deepEqual(got.calls, ['https://attacker.com/.well-known/matrix/client'])
+})
+
+test('checks the server for SSRF before onFetch runs any tier', async t => {
+  const got = createGot({})
+  const matrix = createMatrix(
+    got,
+    async () => true,
+    () => t.fail('onFetch must not run for a reserved server')
+  )
+
+  t.is(await matrix('@user:169.254.169.254'), undefined)
+  t.deepEqual(got.calls, [])
 })

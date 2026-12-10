@@ -1,6 +1,7 @@
 'use strict'
 
 const { getAvatarUrl: getGitHubAvatarUrl } = require('./github')
+const httpStatus = require('../util/http-status')
 const stringify = require('../util/stringify')
 
 const NPM_REGISTRY_URL = 'https://registry.npmjs.org'
@@ -23,40 +24,56 @@ const getRepoUsername = objects => {
 
     if (!gitlabFallback) {
       const gitlabMatch = GITLAB_RE.exec(repo)
-      if (gitlabMatch) { gitlabFallback = { platform: 'gitlab', username: gitlabMatch[1] } }
+      if (gitlabMatch) {
+        gitlabFallback = { platform: 'gitlab', username: gitlabMatch[1] }
+      }
     }
   }
 
   return gitlabFallback
 }
 
-const getGitLabAvatarUrl = async ({ got, username }) => {
-  const { body } = await got(
-    `${GITLAB_API_URL}/users?username=${encodeURIComponent(username)}`,
-    { responseType: 'json' }
-  )
-  return body?.[0]?.avatar_url
+const getSearchUrl = input =>
+  `${NPM_REGISTRY_URL}/-/v1/search?${stringify({
+    text: `maintainer:${stripAtPrefix(input)}`,
+    size: 5
+  })}`
+
+const getGitLabUserUrl = username =>
+  `${GITLAB_API_URL}/users?username=${encodeURIComponent(username)}`
+
+const isOk = statusCode => statusCode < httpStatus.BAD_REQUEST
+
+const factory = ({ constants, createApiProvider, NOT_FOUND }) => {
+  const getGitLabAvatarUrl = async ({ request, username }) => {
+    const { statusCode, body } = await request(getGitLabUserUrl(username))
+    if (!isOk(statusCode) || !Array.isArray(body)) return undefined
+    const pic = body[0]?.avatar_url
+    return typeof pic === 'string' && pic ? pic : NOT_FOUND
+  }
+
+  return createApiProvider({
+    name: 'npm',
+    url: getSearchUrl,
+    resolve: async ({ input, providerUrl, request }) => {
+      const username = stripAtPrefix(input)
+      const { statusCode, body } = await request(providerUrl)
+      if (!isOk(statusCode) || !Array.isArray(body?.objects)) return undefined
+
+      const objects = body.objects.filter(
+        o => o.package?.publisher?.username === username
+      )
+
+      const match = getRepoUsername(objects)
+      if (!match) return NOT_FOUND
+
+      if (match.platform === 'github') {
+        return getGitHubAvatarUrl({ constants, input: match.username })
+      }
+
+      return getGitLabAvatarUrl({ request, username: match.username })
+    }
+  })
 }
 
-module.exports = ({ constants, got }) =>
-  async function npm (input) {
-    const username = stripAtPrefix(input)
-    const url = `${NPM_REGISTRY_URL}/-/v1/search?${stringify({
-      text: `maintainer:${username}`,
-      size: 5
-    })}`
-
-    const { body } = await got(url, { responseType: 'json' })
-    const objects = (body?.objects ?? []).filter(
-      o => o.package?.publisher?.username === username
-    )
-
-    const match = getRepoUsername(objects)
-    if (!match) return
-
-    if (match.platform === 'github') {
-      return getGitHubAvatarUrl({ constants, input: match.username })
-    }
-
-    return getGitLabAvatarUrl({ got, username: match.username })
-  }
+module.exports = factory

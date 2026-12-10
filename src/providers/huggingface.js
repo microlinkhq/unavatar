@@ -1,5 +1,7 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
+
 const HUGGINGFACE_API_URL = 'https://huggingface.co/api'
 
 const getUserOverviewUrl = input =>
@@ -8,29 +10,40 @@ const getUserOverviewUrl = input =>
 const getOrganizationOverviewUrl = input =>
   `${HUGGINGFACE_API_URL}/organizations/${encodeURIComponent(input)}/overview`
 
-const fetchAvatarUrl = async ({ got, url }) => {
-  const { statusCode, body } = await got(url, {
-    responseType: 'json',
-    throwHttpErrors: false
-  })
-
-  if (statusCode >= 400) return
-  return typeof body?.avatarUrl === 'string' ? body.avatarUrl : undefined
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (typeof body?._id !== 'string') return undefined
+  const pic = body.avatarUrl
+  return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function huggingface (input) {
-    const userAvatarUrl = await fetchAvatarUrl({
-      got,
-      url: getUserOverviewUrl(input)
-    })
-    if (userAvatarUrl) return userAvatarUrl
+const factory = ({ createApiProvider, NOT_FOUND }) => {
+  const isAvatar = result => Boolean(result) && result !== NOT_FOUND
 
-    return fetchAvatarUrl({
-      got,
-      url: getOrganizationOverviewUrl(input)
-    })
+  const fetchAvatar = async (request, url) => {
+    const { statusCode, body } = await request(url)
+    if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
+    if (statusCode >= httpStatus.BAD_REQUEST) return undefined
+    return getAvatar({ body, NOT_FOUND })
   }
 
-module.exports.getOrganizationOverviewUrl = getOrganizationOverviewUrl
-module.exports.getUserOverviewUrl = getUserOverviewUrl
+  return createApiProvider({
+    name: 'huggingface',
+    url: getUserOverviewUrl,
+    resolve: async ({ input, providerUrl, request }) => {
+      const user = await fetchAvatar(request, providerUrl)
+      if (isAvatar(user)) return user
+
+      const organization = await fetchAvatar(
+        request,
+        getOrganizationOverviewUrl(input)
+      )
+      return organization === NOT_FOUND ? user : organization
+    }
+  })
+}
+
+factory.getOrganizationOverviewUrl = getOrganizationOverviewUrl
+factory.getUserOverviewUrl = getUserOverviewUrl
+factory.getAvatar = getAvatar
+
+module.exports = factory

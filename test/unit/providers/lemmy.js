@@ -4,13 +4,25 @@ const { default: test } = require('ava')
 const sinon = require('sinon')
 
 const {
-  getAvatar,
-  getAvatarUrl,
-  parseInput
-} = require('../../../src/providers/lemmy')
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/lemmy')
 
-const createLemmy = (got, isReservedIp = async () => false) =>
-  require('../../../src/providers/lemmy')({ got, isReservedIp })
+const { getAvatar, getAvatarUrl, parseInput } = factory
+
+const createLemmy = (got, isReservedIp = async () => false, onFetch) =>
+  factory(createApiProviderCtx({ got, isReservedIp, onFetch }))
+
+const captureOutcome = () => {
+  const state = {}
+  state.onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+  return state
+}
 
 const avatarUrl =
   'https://lemmy.world/pictrs/image/2f75baeb-34c1-4a8b-8d1e-bc0a52b47a62.png'
@@ -53,14 +65,30 @@ test('.getAvatarUrl encodes the username', t => {
 })
 
 test('.getAvatar reads the person avatar', t => {
-  t.is(getAvatar(userResponse(avatarUrl).body), avatarUrl)
+  t.is(getAvatar({ body: userResponse(avatarUrl).body, NOT_FOUND }), avatarUrl)
 })
 
-test('.getAvatar treats a missing or empty avatar as a miss', t => {
-  t.is(getAvatar({ person_view: { person: { name: 'auzy1' } } }), undefined)
-  t.is(getAvatar(userResponse('').body), undefined)
-  t.is(getAvatar(userResponse(null).body), undefined)
-  t.is(getAvatar({ error: 'couldnt_find_person' }), undefined)
+test('.getAvatar treats a person without avatar as not found', t => {
+  t.is(
+    getAvatar({
+      body: { person_view: { person: { name: 'auzy1' } } },
+      NOT_FOUND
+    }),
+    NOT_FOUND
+  )
+  t.is(getAvatar({ body: userResponse('').body, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: userResponse(null).body, NOT_FOUND }), NOT_FOUND)
+})
+
+test('.getAvatar leaves a body without a person unrecognized', t => {
+  for (const body of [
+    { error: 'couldnt_find_person' },
+    {},
+    null,
+    '<html></html>'
+  ]) {
+    t.is(getAvatar({ body, NOT_FOUND }), undefined)
+  }
 })
 
 test('lemmy resolves the avatar from the home instance API', async t => {
@@ -69,10 +97,8 @@ test('lemmy resolves the avatar from the home instance API', async t => {
   t.is(await createLemmy(got)('@ruud@lemmy.world'), avatarUrl)
   t.true(got.calledOnce)
   t.is(got.firstCall.args[0], 'https://lemmy.world/api/v3/user?username=ruud')
-  t.deepEqual(got.firstCall.args[1], {
-    responseType: 'json',
-    throwHttpErrors: false
-  })
+  t.is(got.firstCall.args[1].responseType, 'json')
+  t.false(got.firstCall.args[1].throwHttpErrors)
 })
 
 test('lemmy returns undefined when the user is missing', async t => {
@@ -122,5 +148,50 @@ test('lemmy blocks reserved IP addresses (SSRF)', async t => {
     isReservedIp.args.map(([server]) => server),
     ['127.0.0.1', '169.254.169.254', '10.0.0.1', 'localhost']
   )
+  t.false(got.called)
+})
+
+test('lemmy reports a missing user as not found, so it is not retried through a proxy', async t => {
+  const got = sinon.stub().resolves({
+    statusCode: 404,
+    body: { error: 'couldnt_find_person' }
+  })
+  const state = captureOutcome()
+
+  await createLemmy(got, undefined, state.onFetch)('nobody@lemmy.world')
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('lemmy reports a user without avatar as not found', async t => {
+  const got = sinon.stub().resolves(userResponse(null))
+  const state = captureOutcome()
+
+  await createLemmy(got, undefined, state.onFetch)('auzy1@lemmy.world')
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('lemmy reports a 403 challenge as blocked', async t => {
+  const got = sinon.stub().resolves({
+    statusCode: 403,
+    body: '<html><title>Just a moment...</title></html>'
+  })
+  const state = captureOutcome()
+
+  t.is(
+    await createLemmy(got, undefined, state.onFetch)('ruud@lemmy.world'),
+    undefined
+  )
+  t.true(state.outcome.error.blocked)
+})
+
+test('lemmy checks the instance for SSRF before onFetch runs any tier', async t => {
+  const got = sinon.stub()
+  const lemmy = createLemmy(
+    got,
+    async () => true,
+    () => t.fail('onFetch must not run for a reserved instance')
+  )
+
+  t.is(await lemmy('user@169.254.169.254'), undefined)
   t.false(got.called)
 })

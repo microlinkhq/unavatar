@@ -34,27 +34,32 @@ const parseInput = input => {
   }
 }
 
-module.exports = ({ got, isReservedIp }) => {
-  const mastodon = async function (input) {
-    const parsed = parseInput(input)
-    if (!parsed) return
+const getLookupUrl = ({ username, server }) =>
+  `https://${server}/api/v1/accounts/lookup?acct=${encodeURIComponent(
+    username
+  )}`
 
-    const { username, server } = parsed
-
-    if (await isReservedIp(server)) return
-
-    const { body } = await got(
-      `https://${server}/api/v1/accounts/lookup?acct=${encodeURIComponent(
-        username
-      )}`,
-      { responseType: 'json' }
-    )
-
-    return body?.avatar
-  }
-
-  return mastodon
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (body?.id === undefined) return undefined
+  const pic = body.avatar
+  return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-module.exports.parseInput = parseInput
-module.exports.isValidServer = isValidServer
+const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'mastodon',
+    url: async input => {
+      const parsed = parseInput(input)
+      if (!parsed) return undefined
+      if (await isReservedIp(parsed.server)) return undefined
+      return getLookupUrl(parsed)
+    },
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
+
+factory.parseInput = parseInput
+factory.isValidServer = isValidServer
+factory.getLookupUrl = getLookupUrl
+factory.getAvatar = getAvatar
+
+module.exports = factory

@@ -1,6 +1,7 @@
 'use strict'
 
 const { isValidServer } = require('./mastodon')
+const httpStatus = require('../util/http-status')
 
 const DEFAULT_SERVER = 'matrix.org'
 const WELL_KNOWN_PATH = '/.well-known/matrix/client'
@@ -47,45 +48,70 @@ const getMediaUrl = (homeserverUrl, mxcUrl) => {
   return `${homeserverUrl}${MEDIA_DOWNLOAD_PATH}/${origin}/${mediaId}`
 }
 
-module.exports = ({ got, isReservedIp }) => {
-  const getHomeserverUrl = async server => {
-    const fallback = `https://${server}`
-    const body = await got(`${fallback}${WELL_KNOWN_PATH}`, {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
-      .then(response => response.body)
-      .catch(() => undefined)
+const getWellKnownUrl = server => `https://${server}${WELL_KNOWN_PATH}`
 
-    const homeserverUrl = parseHomeserverUrl(body?.['m.homeserver']?.base_url)
-    if (!homeserverUrl) return fallback
+const parseJson = text => {
+  try {
+    return JSON.parse(text)
+  } catch {}
+}
+
+const DEFINITIVE_PROFILE_MISSES = new Set([
+  httpStatus.NOT_FOUND,
+  httpStatus.UNAUTHORIZED
+])
+
+const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
+  const getHomeserverUrl = async ({ request, server, wellKnownUrl }) => {
+    const { statusCode, body } = await request(wellKnownUrl, {
+      responseType: 'text'
+    })
+    const wellKnown =
+      statusCode < httpStatus.BAD_REQUEST ? parseJson(body) : undefined
+
+    const homeserverUrl = parseHomeserverUrl(
+      wellKnown?.['m.homeserver']?.base_url
+    )
+    if (!homeserverUrl) return `https://${server}`
     if (await isReservedIp(new URL(homeserverUrl).hostname)) return
     return homeserverUrl
   }
 
-  const matrix = async function (input) {
-    const parsed = parseInput(input)
-    if (!parsed) return
-
-    const { userId, server, hostname } = parsed
-
-    if (await isReservedIp(hostname)) return
-
-    const homeserverUrl = await getHomeserverUrl(server)
-    if (!homeserverUrl) return
-
-    const { body, statusCode } = await got(
+  const getProfileAvatar = async ({ request, homeserverUrl, userId }) => {
+    const { statusCode, body } = await request(
       getProfileUrl(homeserverUrl, userId),
-      { responseType: 'json', throwHttpErrors: false }
+      { responseType: 'text' }
     )
+    if (DEFINITIVE_PROFILE_MISSES.has(statusCode)) return NOT_FOUND
+    if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
-    if (statusCode >= 400) return
-
-    return getMediaUrl(homeserverUrl, body?.avatar_url)
+    const profile = parseJson(body)
+    if (typeof profile !== 'object' || profile === null) return undefined
+    return getMediaUrl(homeserverUrl, profile.avatar_url) ?? NOT_FOUND
   }
 
-  return matrix
+  return createApiProvider({
+    name: 'matrix',
+    url: async input => {
+      const parsed = parseInput(input)
+      if (!parsed) return undefined
+      if (await isReservedIp(parsed.hostname)) return undefined
+      return getWellKnownUrl(parsed.server)
+    },
+    resolve: async ({ input, providerUrl, request }) => {
+      const { userId, server } = parseInput(input)
+      const homeserverUrl = await getHomeserverUrl({
+        request,
+        server,
+        wellKnownUrl: providerUrl
+      })
+      if (!homeserverUrl) return NOT_FOUND
+      return getProfileAvatar({ request, homeserverUrl, userId })
+    }
+  })
 }
 
-module.exports.parseInput = parseInput
-module.exports.getMediaUrl = getMediaUrl
+factory.parseInput = parseInput
+factory.getMediaUrl = getMediaUrl
+
+module.exports = factory
