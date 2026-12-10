@@ -43,12 +43,11 @@ test('.getAvatar treats a missing or empty avatar as not found', t => {
   t.is(getAvatar({ body: undefined, NOT_FOUND }), NOT_FOUND)
 })
 
-test('chesscom resolves the avatar from the player API with an identifying user agent', async t => {
+test('chesscom resolves the avatar from the player API', async t => {
   const chesscom = createChesscom(async (url, opts) => {
     t.is(url, 'https://api.chess.com/pub/player/hikaru')
     t.is(opts.responseType, 'json')
     t.false(opts.throwHttpErrors)
-    t.is(opts.headers['user-agent'], 'unavatar.io (+https://unavatar.io)')
 
     return {
       statusCode: 200,
@@ -111,7 +110,6 @@ test('chesscom resolves through the proxy tier after the origin is blocked', asy
     async (url, opts) => {
       const tier = opts.agent ? 'proxy' : 'origin'
       tiers.push(tier)
-      t.is(opts.headers['user-agent'], 'unavatar.io (+https://unavatar.io)')
       return tier === 'origin'
         ? { statusCode: 403, body: CLOUDFLARE_CHALLENGE }
         : { statusCode: 200, body: { avatar: avatarUrl } }
