@@ -47,60 +47,81 @@ const toTierGotOpts = ({ timeout, agent } = {}) => ({
   ...(timeout && { timeout: { request: timeout } })
 })
 
+const mergeGotOpts = (...layers) =>
+  layers.reduce(
+    (merged, layer = {}) => ({
+      ...merged,
+      ...layer,
+      headers: { ...merged.headers, ...layer.headers }
+    }),
+    {}
+  )
+
 module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
-  const createApiProvider = ({ name, url, getter, isBlocked, gotOpts }) => {
-    async function provider (input, context) {
-      const providerUrl = await url(input)
-
-      const attempt = async ({
-        tier = 'origin',
-        gotOpts: tierGotOpts
-      } = {}) => {
-        const log = debug.duration({ provider: name, input, providerUrl, tier })
-
-        const { body, statusCode } = await got(providerUrl, {
-          timeout: { request: PROXY_TIMEOUT },
-          ...gotOpts?.(),
-          responseType: 'json',
-          throwHttpErrors: false,
-          retry: { limit: 0 },
-          ...toTierGotOpts(tierGotOpts)
-        }).catch(error => {
-          if (error.code === BODY_PARSE_FAILURE) {
-            log.error({
-              statusCode: error.response?.statusCode,
-              status: 'blocked',
-              reason: 'non_json_body'
-            })
-            throw createProviderError({
-              provider: name,
-              statusCode: error.response?.statusCode,
-              miss: MISS.blocked
-            })
-          }
+  const createRequest = ({
+    name,
+    gotOpts,
+    isBlocked,
+    tierGotOpts,
+    log,
+    track
+  }) =>
+    async function request (requestUrl, requestOpts) {
+      const response = await got(
+        requestUrl,
+        mergeGotOpts(
+          { timeout: { request: PROXY_TIMEOUT } },
+          gotOpts?.(),
+          { responseType: 'json', throwHttpErrors: false, retry: { limit: 0 } },
+          requestOpts,
+          toTierGotOpts(tierGotOpts)
+        )
+      ).catch(error => {
+        if (error.code === BODY_PARSE_FAILURE) {
           log.error({
-            status: 'request_failed',
-            code: error.code,
-            message: error.message
+            statusCode: error.response?.statusCode,
+            status: 'blocked',
+            reason: 'non_json_body'
           })
-          throw error
-        })
-
-        const response = { body, statusCode }
-
-        if (BLOCKED_STATUS_CODES.has(statusCode) || isBlocked?.(response)) {
-          log.error({ statusCode, status: 'blocked' })
           throw createProviderError({
             provider: name,
-            statusCode,
+            statusCode: error.response?.statusCode,
             miss: MISS.blocked
           })
         }
+        log.error({
+          status: 'request_failed',
+          code: error.code,
+          message: error.message
+        })
+        throw error
+      })
 
-        if (statusCode === httpStatus.NOT_FOUND) {
-          log.error({ statusCode, status: 'not_found' })
-          return NOT_FOUND
-        }
+      const { body, statusCode, headers } = response
+      track(statusCode)
+
+      if (
+        BLOCKED_STATUS_CODES.has(statusCode) ||
+        isBlocked?.({ body, statusCode, headers })
+      ) {
+        log.error({ statusCode, status: 'blocked' })
+        throw createProviderError({
+          provider: name,
+          statusCode,
+          miss: MISS.blocked
+        })
+      }
+
+      return { body, statusCode, headers }
+    }
+
+  const resolveFromSingleResponse =
+    ({ name, getter }) =>
+      async ({ providerUrl, request, log }) => {
+        const response = await request(providerUrl)
+        const { statusCode } = response
+
+        if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
 
         if (statusCode >= httpStatus.BAD_REQUEST) {
           log.error({ statusCode, status: 'upstream_error' })
@@ -111,7 +132,39 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
           })
         }
 
-        const result = getter(response)
+        return getter(response)
+      }
+
+  const createApiProvider = ({
+    name,
+    url,
+    getter,
+    isBlocked,
+    gotOpts,
+    resolve = resolveFromSingleResponse({ name, getter })
+  }) => {
+    async function provider (input, context) {
+      const providerUrl = await url(input, context)
+      if (!providerUrl) return undefined
+
+      const attempt = async ({
+        tier = 'origin',
+        gotOpts: tierGotOpts
+      } = {}) => {
+        const log = debug.duration({ provider: name, input, providerUrl, tier })
+        let statusCode
+        const request = createRequest({
+          name,
+          gotOpts,
+          isBlocked,
+          tierGotOpts,
+          log,
+          track: code => {
+            statusCode = code
+          }
+        })
+
+        const result = await resolve({ input, providerUrl, request, log })
 
         if (result === NOT_FOUND) {
           log.error({ statusCode, status: 'not_found' })

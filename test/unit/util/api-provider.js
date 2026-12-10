@@ -349,3 +349,173 @@ test('with the real got, response bodies are classified by status and shape', as
   t.is(outcomes[origin + '/html-502'], 'upstream_error')
   t.is(outcomes[origin + '/json-200'], AVATAR_URL)
 })
+
+const createResolveProvider = ({
+  responses,
+  resolve,
+  url = () => PROVIDER_URL,
+  onFetch,
+  gotOpts
+}) => {
+  const got = sinon.stub()
+  responses.forEach((response, index) => got.onCall(index).resolves(response))
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got,
+    PROXY_TIMEOUT: 8000,
+    onFetch
+  })
+  return {
+    provider: createApiProvider({
+      name: 'test-provider',
+      url,
+      resolve,
+      gotOpts
+    }),
+    got
+  }
+}
+
+const LOOKUP_URL = 'https://ids.example.com/lookup'
+const AVATAR_API_URL = 'https://avatars.example.com/users/42'
+
+const resolveInTwoRequests = async ({ request }) => {
+  const { body: lookup } = await request(LOOKUP_URL, {
+    method: 'POST',
+    json: { username: 'kikobeats' }
+  })
+  const { body: avatar } = await request(`${AVATAR_API_URL}?id=${lookup.id}`)
+  return avatar.url
+}
+
+test('resolve runs every request of a lookup through the attempt tier', async t => {
+  const agent = { https: {} }
+  const { provider, got } = createResolveProvider({
+    responses: [
+      { statusCode: 200, body: { id: 42 } },
+      { statusCode: 200, body: { url: AVATAR_URL } }
+    ],
+    resolve: resolveInTwoRequests,
+    onFetch: ({ attempt }) =>
+      attempt({ tier: 'datacenter', gotOpts: { agent, timeout: 4000 } })
+  })
+
+  t.is(await provider('kikobeats', context), AVATAR_URL)
+  t.is(got.callCount, 2)
+  t.is(got.firstCall.args[0], LOOKUP_URL)
+  t.is(got.firstCall.args[1].method, 'POST')
+  t.deepEqual(got.firstCall.args[1].json, { username: 'kikobeats' })
+  for (const call of got.getCalls()) {
+    t.is(call.args[1].agent, agent)
+    t.deepEqual(call.args[1].timeout, { request: 4000 })
+    t.is(call.args[1].responseType, 'json')
+    t.false(call.args[1].throwHttpErrors)
+  }
+})
+
+test('resolve reports a block on any request of the lookup', async t => {
+  const { onFetch, calls } = captureAttempt()
+  const { provider } = createResolveProvider({
+    responses: [
+      { statusCode: 200, body: { id: 42 } },
+      { statusCode: 429, body: { message: 'slow down' } }
+    ],
+    resolve: resolveInTwoRequests,
+    onFetch
+  })
+
+  const result = await provider('kikobeats', context)
+  t.true(result.error.blocked)
+  t.is(result.error.statusCode, 429)
+  t.is(calls.length, 1)
+})
+
+test('resolve reports a non-JSON challenge page as a block', async t => {
+  const { onFetch } = captureAttempt()
+  const parseFailure = Object.assign(new Error('Unexpected token <'), {
+    code: 'ERR_BODY_PARSE_FAILURE',
+    response: { statusCode: 200 }
+  })
+  const got = sinon.stub().rejects(parseFailure)
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got,
+    PROXY_TIMEOUT: 8000,
+    onFetch
+  })
+  const provider = createApiProvider({
+    name: 'test-provider',
+    url: () => PROVIDER_URL,
+    resolve: resolveInTwoRequests
+  })
+
+  const result = await provider('kikobeats', context)
+  t.true(result.error.blocked)
+})
+
+test('resolve can return NOT_FOUND so a missing user is never retried through a proxy', async t => {
+  const { onFetch } = captureAttempt()
+  const { provider } = createResolveProvider({
+    responses: [{ statusCode: 200, body: { data: [] } }],
+    resolve: async ({ request }) => {
+      const { body } = await request(LOOKUP_URL)
+      return body.data[0]?.id ?? NOT_FOUND
+    },
+    onFetch
+  })
+
+  t.is((await provider('ghost', context)).value, NOT_FOUND)
+})
+
+test('resolve passes per-request options over the provider defaults and merges headers', async t => {
+  const { provider, got } = createResolveProvider({
+    responses: [
+      { statusCode: 302, headers: { location: AVATAR_URL }, body: '' }
+    ],
+    gotOpts: () => ({
+      headers: { accept: 'application/json', 'x-provider': 'yes' }
+    }),
+    resolve: async ({ providerUrl, request }) => {
+      const { headers } = await request(providerUrl, {
+        method: 'HEAD',
+        responseType: 'text',
+        followRedirect: false,
+        headers: { accept: '*/*' }
+      })
+      return headers.location
+    }
+  })
+
+  t.is(await provider('kikobeats'), AVATAR_URL)
+  const opts = got.firstCall.args[1]
+  t.is(opts.method, 'HEAD')
+  t.is(opts.responseType, 'text')
+  t.false(opts.followRedirect)
+  t.deepEqual(opts.headers, { accept: '*/*', 'x-provider': 'yes' })
+})
+
+test('a url that resolves to nothing skips the lookup without a request', async t => {
+  const { provider, got } = createResolveProvider({
+    responses: [],
+    url: () => undefined,
+    resolve: resolveInTwoRequests,
+    onFetch: () => t.fail('onFetch must not run without a provider url')
+  })
+
+  t.is(await provider('not a valid input', context), undefined)
+  t.is(got.callCount, 0)
+})
+
+test('url receives the request context, so a lookup step can run through onFetch too', async t => {
+  let seen
+  const { provider } = createResolveProvider({
+    responses: [{ statusCode: 200, body: { url: AVATAR_URL } }],
+    url: (input, ctx) => {
+      seen = ctx
+      return PROVIDER_URL
+    },
+    resolve: async ({ providerUrl, request }) =>
+      (await request(providerUrl)).body.url
+  })
+
+  t.is(await provider('kikobeats', context), AVATAR_URL)
+  t.is(seen, context)
+})
