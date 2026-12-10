@@ -4,7 +4,15 @@ const OPENSTREETMAP_API_URL = 'https://api.openstreetmap.org/api/0.6/user'
 
 const OPENSTREETMAP_USER_ID_REGEX = /^\d+$/
 
-module.exports = ({ got, createHtmlProvider }) => {
+const getApiUrl = userId => `${OPENSTREETMAP_API_URL}/${userId}.json`
+
+const getAvatar = ({ body, NOT_FOUND }) => {
+  const user = body?.user
+  if (!user) return undefined
+  return user.img?.href || NOT_FOUND
+}
+
+module.exports = ({ createHtmlProvider, createApiProvider, NOT_FOUND }) => {
   const fromUsername = createHtmlProvider({
     name: 'openstreetmap',
     url: username =>
@@ -12,13 +20,19 @@ module.exports = ({ got, createHtmlProvider }) => {
     getter: $ => $('img.user_image').attr('src')
   })
 
+  const fromUserId = createApiProvider({
+    name: 'openstreetmap',
+    url: getApiUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
+
   return function openstreetmap (input, context) {
     return OPENSTREETMAP_USER_ID_REGEX.test(input)
-      ? got(`${OPENSTREETMAP_API_URL}/${input}.json`, {
-        responseType: 'json'
-      }).then(({ body }) => body?.user?.img?.href)
+      ? fromUserId(input, context)
       : fromUsername(input, context)
   }
 }
 
 module.exports.OPENSTREETMAP_USER_ID_REGEX = OPENSTREETMAP_USER_ID_REGEX
+module.exports.getApiUrl = getApiUrl
+module.exports.getAvatar = getAvatar

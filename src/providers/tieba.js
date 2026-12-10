@@ -19,26 +19,37 @@ const getAvatar = body => {
   return portrait ? `${PORTRAIT_URL}/${portrait}` : undefined
 }
 
-module.exports = ({ got }) =>
-  async function tieba (input) {
-    // Unknown users respond with an empty body, which is not valid JSON.
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'text',
-      throwHttpErrors: false,
-      headers: { 'user-agent': randomDesktopUserAgent() }
-    })
-
-    if (statusCode >= 400 || !body) return
-
-    let json
-    try {
-      json = JSON.parse(body)
-    } catch {
-      return undefined
-    }
-
-    return getAvatar(json)
+const parseJson = text => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
   }
+}
 
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+const isBlocked = ({ body }) => Boolean(body) && parseJson(body) === undefined
+
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'tieba',
+    url: getAvatarUrl,
+    isBlocked,
+    gotOpts: () => ({ headers: { 'user-agent': randomDesktopUserAgent() } }),
+    resolve: async ({ providerUrl, request }) => {
+      const { body, statusCode } = await request(providerUrl, {
+        responseType: 'text'
+      })
+
+      if (statusCode >= 400) return undefined
+      // Unknown users respond with an empty body, which is not valid JSON.
+      if (!body) return NOT_FOUND
+
+      return getAvatar(parseJson(body))
+    }
+  })
+
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
+factory.isBlocked = isBlocked
+
+module.exports = factory

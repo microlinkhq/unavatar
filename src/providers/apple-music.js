@@ -1,7 +1,10 @@
 'use strict'
 
 const { $jsonld } = require('@metascraper/helpers')
-const { createGetSearchResults } = require('../util/itunes-search')
+const {
+  createGetSearchResults,
+  getSearchUrl
+} = require('../util/itunes-search')
 
 const APPLE_MUSIC_ID_REGEX = /^\d+$/
 const APPLE_MUSIC_STOREFRONT = 'us'
@@ -35,28 +38,56 @@ const parseInput = input => {
   return { hasExplicitType, type, id }
 }
 
-module.exports = ({ createHtmlProvider, itunesSearchCache, got }) => {
-  const getSearchResults = createGetSearchResults({ got, itunesSearchCache })
+const getEntityQuery = ({ query, entity }) =>
+  `term=${encodeURIComponent(query)}&entity=${entity}&limit=1`
 
-  const searchEntityId = async ({ query, type }) => {
-    const entityConfig = APPLE_MUSIC_ENTITY_TYPES[type]
-    if (!entityConfig) return
-    const { entity, idKey } = entityConfig
+module.exports = ({
+  createHtmlProvider,
+  createApiProvider,
+  itunesSearchCache,
+  NOT_FOUND
+}) => {
+  const getSearchResults = createGetSearchResults({ itunesSearchCache })
 
-    const [result] = await getSearchResults(
-      `term=${encodeURIComponent(query)}&entity=${entity}&limit=1`
-    )
-    const entityId = result?.[idKey]
-    return isNumericId(entityId) ? String(entityId) : null
-  }
+  const createEntitySearch = ({ entity, idKey }) =>
+    createApiProvider({
+      name: 'apple-music',
+      url: query => getSearchUrl(getEntityQuery({ query, entity })),
+      resolve: async ({ input: query, request }) => {
+        const results = await getSearchResults({
+          request,
+          query: getEntityQuery({ query, entity })
+        })
+        if (!results) return undefined
+        if (results.length === 0) return NOT_FOUND
+        const entityId = results[0][idKey]
+        return isNumericId(entityId) ? String(entityId) : undefined
+      }
+    })
 
-  const appleMusicURI = async input => {
+  const entitySearches = Object.fromEntries(
+    Object.entries(APPLE_MUSIC_ENTITY_TYPES).map(([type, entityConfig]) => [
+      type,
+      createEntitySearch(entityConfig)
+    ])
+  )
+
+  const searchEntityId = ({ query, type, context }) =>
+    entitySearches[type]?.(query, context)
+
+  const appleMusicURI = async (input, context) => {
     const { hasExplicitType, type, id } = parseInput(input)
 
     if (!hasExplicitType) {
       for (const searchType of APPLE_MUSIC_SEARCH_TYPES) {
-        const entityId = await searchEntityId({ query: id, type: searchType })
-        if (entityId) { return `${APPLE_MUSIC_STOREFRONT}/${searchType}/${entityId}` }
+        const entityId = await searchEntityId({
+          query: id,
+          type: searchType,
+          context
+        })
+        if (entityId) {
+          return `${APPLE_MUSIC_STOREFRONT}/${searchType}/${entityId}`
+        }
       }
 
       return `${APPLE_MUSIC_STOREFRONT}/search?term=${encodeURIComponent(id)}`
@@ -68,7 +99,7 @@ module.exports = ({ createHtmlProvider, itunesSearchCache, got }) => {
 
     if (isNumericId(id)) return `${APPLE_MUSIC_STOREFRONT}/${type}/${id}`
 
-    const entityId = await searchEntityId({ query: id, type })
+    const entityId = await searchEntityId({ query: id, type, context })
     return `${APPLE_MUSIC_STOREFRONT}/${type}/${
       entityId || encodeURIComponent(id)
     }`
@@ -76,7 +107,8 @@ module.exports = ({ createHtmlProvider, itunesSearchCache, got }) => {
 
   return createHtmlProvider({
     name: 'apple-music',
-    url: async input => `https://music.apple.com/${await appleMusicURI(input)}`,
+    url: async (input, context) =>
+      `https://music.apple.com/${await appleMusicURI(input, context)}`,
     getter: $ => $jsonld('image')($)
   })
 }

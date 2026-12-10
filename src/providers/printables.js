@@ -15,7 +15,7 @@ const normalizeHandle = input =>
     .replace(/^@/, '')
     .trim()
 
-const getAvatar = (body, handle) => {
+const getAvatar = ({ body, handle, NOT_FOUND }) => {
   const items = body?.data?.result?.items
   if (!Array.isArray(items) || !handle) return
 
@@ -23,28 +23,32 @@ const getAvatar = (body, handle) => {
     item => String(item?.handle || '').toLowerCase() === handle.toLowerCase()
   )
   const path = user?.avatarFilePath
-  if (!path) return
+  if (!path) return NOT_FOUND
 
   return `${MEDIA_URL}/${path.replace(/^\//, '')}`
 }
 
-module.exports = ({ got }) =>
-  async function printables (input) {
-    const handle = normalizeHandle(input)
-    if (!handle) return
+const getApiUrl = input => (normalizeHandle(input) ? API_URL : undefined)
 
-    const { body, statusCode } = await got(API_URL, {
-      method: 'POST',
-      responseType: 'json',
-      throwHttpErrors: false,
-      json: { query: SEARCH_QUERY, variables: { query: handle } },
-      headers: { origin: 'https://www.printables.com' }
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'printables',
+    url: getApiUrl,
+    resolve: async ({ input, providerUrl, request }) => {
+      const handle = normalizeHandle(input)
+      const { body, statusCode } = await request(providerUrl, {
+        method: 'POST',
+        json: { query: SEARCH_QUERY, variables: { query: handle } },
+        headers: { origin: 'https://www.printables.com' }
+      })
 
-    if (statusCode >= 400) return
+      if (statusCode >= 400) return undefined
 
-    return getAvatar(body, handle)
-  }
+      return getAvatar({ body, handle, NOT_FOUND })
+    }
+  })
 
-module.exports.getAvatar = getAvatar
-module.exports.normalizeHandle = normalizeHandle
+factory.getAvatar = getAvatar
+factory.normalizeHandle = normalizeHandle
+
+module.exports = factory

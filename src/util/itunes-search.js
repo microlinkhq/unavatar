@@ -4,21 +4,21 @@ const memoize = require('@keyvhq/memoize')
 
 const ITUNES_SEARCH_URL = 'https://itunes.apple.com/search'
 
-const getSearchResults = async ({ got, query }) => {
-  const body = await got(`${ITUNES_SEARCH_URL}?${query}`, {
-    responseType: 'json',
-    resolveBodyOnly: true
-  })
-  return body?.results ?? []
+const getSearchUrl = query => `${ITUNES_SEARCH_URL}?${query}`
+
+const getSearchResults = async ({ request, query }) => {
+  const { body, statusCode } = await request(getSearchUrl(query))
+  if (statusCode >= 400) return undefined
+  const results = body?.results
+  return Array.isArray(results) ? results : undefined
 }
 
-const createGetSearchResults = ({ got, itunesSearchCache }) => {
-  const searchResults = query => getSearchResults({ got, query })
-  if (!itunesSearchCache) return searchResults
+const createGetSearchResults = ({ itunesSearchCache } = {}) => {
+  if (!itunesSearchCache) return getSearchResults
 
-  return memoize(searchResults, itunesSearchCache, {
-    key: query => query.trim().toLowerCase()
+  return memoize(getSearchResults, itunesSearchCache, {
+    key: ({ query }) => query.trim().toLowerCase()
   })
 }
 
-module.exports = { createGetSearchResults }
+module.exports = { createGetSearchResults, getSearchUrl }

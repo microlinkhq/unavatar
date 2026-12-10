@@ -4,21 +4,37 @@ const { default: test } = require('ava')
 const proxyquire = require('proxyquire').noPreserveCache()
 const Keyv = require('@keyvhq/core')
 
-const createProviderWith = ({ gotStub }) =>
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+
+const toResponse = response =>
+  typeof response?.statusCode === 'number'
+    ? response
+    : { statusCode: 200, body: response }
+
+const createProviderWith = ({ gotStub, onFetch, itunesSearchCache }) =>
   proxyquire('../../../src/providers/apple-music', {
     '@metascraper/helpers': {
       $jsonld: () => () => 'og-image'
     }
   })({
-    got: gotStub,
-    itunesSearchCache: new Keyv({
-      namespace: 'itunes-search-test',
-      store: new Map()
+    ...createApiProviderCtx({
+      got: async (url, opts) => toResponse(await gotStub(url, opts)),
+      onFetch
     }),
+    itunesSearchCache:
+      itunesSearchCache ??
+      new Keyv({
+        namespace: 'itunes-search-test',
+        store: new Map()
+      }),
     createHtmlProvider:
       ({ url }) =>
-        async input =>
-          url(input)
+        async (input, context) =>
+          url(input, context)
   })
 
 test('apple-music provider keeps numeric typed artist ids as-is', async t => {
@@ -67,7 +83,7 @@ test('apple-music provider resolves artist ids from iTunes search', async t => {
       t.true(url.includes('entity=musicArtist'))
       t.true(url.includes('limit=1'))
       t.is(opts.responseType, 'json')
-      t.true(opts.resolveBodyOnly)
+      t.false(opts.throwHttpErrors)
 
       return { results: [{ artistId: 5468295 }] }
     }
@@ -87,7 +103,7 @@ test('apple-music provider memoizes iTunes lookups across repeated calls', async
       t.true(url.includes('entity=musicArtist'))
       t.true(url.includes('limit=1'))
       t.is(opts.responseType, 'json')
-      t.true(opts.resolveBodyOnly)
+      t.false(opts.throwHttpErrors)
       return { results: [{ artistId: 5468295 }] }
     }
   })
@@ -153,7 +169,7 @@ test('apple-music provider resolves typed artist names from iTunes search', asyn
       t.true(url.includes('entity=musicArtist'))
       t.true(url.includes('limit=1'))
       t.is(opts.responseType, 'json')
-      t.true(opts.resolveBodyOnly)
+      t.false(opts.throwHttpErrors)
 
       return { results: [{ artistId: '5468295' }] }
     }
@@ -186,7 +202,7 @@ test('apple-music provider resolves typed album names from iTunes search', async
       t.true(url.includes('entity=album'))
       t.true(url.includes('limit=1'))
       t.is(opts.responseType, 'json')
-      t.true(opts.resolveBodyOnly)
+      t.false(opts.throwHttpErrors)
 
       return { results: [{ collectionId: 697194953 }] }
     }
@@ -228,7 +244,7 @@ test('apple-music provider resolves typed song names from iTunes search', async 
       t.true(url.includes('entity=song'))
       t.true(url.includes('limit=1'))
       t.is(opts.responseType, 'json')
-      t.true(opts.resolveBodyOnly)
+      t.false(opts.throwHttpErrors)
 
       return { results: [{ trackId: 697195787 }] }
     }
@@ -265,4 +281,111 @@ test('apple-music provider falls back to encoded song query when iTunes id is in
     url,
     'https://music.apple.com/us/song/harder%20better%20faster%20stronger'
   )
+})
+
+test('apple-music provider reports an empty iTunes search as not found, so it is not retried through a proxy', async t => {
+  const outcomes = []
+  const provider = createProviderWith({
+    gotStub: async () => ({ results: [] }),
+    onFetch: async ({ attempt }) => {
+      const outcome = await captureAttempt({ attempt })
+      outcomes.push(outcome)
+      return outcome.value
+    }
+  })
+
+  const url = await provider('album:zzqx no such album')
+
+  t.is(url, 'https://music.apple.com/us/album/zzqx%20no%20such%20album')
+  t.deepEqual(
+    outcomes.map(({ value }) => value),
+    [NOT_FOUND]
+  )
+})
+
+test('apple-music provider passes the request context to the iTunes search onFetch', async t => {
+  const context = { req: { query: { proxy: 'true' } } }
+  const calls = []
+  const provider = createProviderWith({
+    gotStub: async () => ({ results: [{ collectionId: 697194953 }] }),
+    onFetch: async ({ attempt, ...rest }) => {
+      calls.push(rest)
+      return attempt()
+    }
+  })
+
+  const url = await provider('album:discovery', context)
+
+  t.is(url, 'https://music.apple.com/us/album/697194953')
+  t.is(calls.length, 1)
+  t.is(calls[0].req, context.req)
+  t.is(calls[0].provider, 'apple-music')
+  t.is(calls[0].kind, 'api')
+  t.is(
+    calls[0].providerUrl,
+    'https://itunes.apple.com/search?term=discovery&entity=album&limit=1'
+  )
+})
+
+test('apple-music provider reports a blocked iTunes search as blocked and falls back to the query', async t => {
+  const outcomes = []
+  const provider = createProviderWith({
+    gotStub: async () => ({ statusCode: 403, body: {} }),
+    onFetch: async ({ attempt }) => {
+      const outcome = await captureAttempt({ attempt })
+      outcomes.push(outcome)
+      return outcome.value
+    }
+  })
+
+  const url = await provider('album:discovery')
+
+  t.is(url, 'https://music.apple.com/us/album/discovery')
+  t.is(outcomes.length, 1)
+  t.true(outcomes[0].error.blocked)
+})
+
+test('apple-music provider resolves the iTunes search through the proxy tier after a block', async t => {
+  const tiers = []
+  const provider = createProviderWith({
+    gotStub: async (url, opts) => {
+      const tier = opts.agent ? 'proxy' : 'origin'
+      tiers.push(tier)
+      return tier === 'origin'
+        ? { statusCode: 403, body: {} }
+        : { results: [{ collectionId: 697194953 }] }
+    },
+    onFetch: async ({ attempt }) => {
+      const origin = await captureAttempt({ attempt })
+      if (!origin.error?.blocked) return origin.value
+      return attempt({ tier: 'datacenter', gotOpts: { agent: {} } })
+    }
+  })
+
+  t.is(
+    await provider('album:discovery'),
+    'https://music.apple.com/us/album/697194953'
+  )
+  t.deepEqual(tiers, ['origin', 'proxy'])
+})
+
+test('apple-music provider never caches a blocked iTunes search', async t => {
+  let gotCalls = 0
+  const responses = [
+    { statusCode: 403, body: {} },
+    { results: [{ collectionId: 697194953 }] }
+  ]
+  const provider = createProviderWith({
+    gotStub: async () => responses[gotCalls++]
+  })
+
+  t.is(
+    await provider('album:discovery'),
+    'https://music.apple.com/us/album/discovery'
+  )
+  t.is(
+    await provider('album:discovery'),
+    'https://music.apple.com/us/album/697194953'
+  )
+  t.is(gotCalls, 2)
 })

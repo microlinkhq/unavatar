@@ -2,9 +2,26 @@
 
 const { default: test } = require('ava')
 
-const { getAvatar, getAvatarUrl } = require('../../../src/providers/tieba')
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/tieba')
 
-const createTieba = got => require('../../../src/providers/tieba')({ got })
+const { getAvatar, getAvatarUrl, isBlocked } = factory
+
+const createTieba = (got, onFetch) =>
+  factory(createApiProviderCtx({ got, onFetch }))
+
+const onFetchCapturing = () => {
+  const state = {}
+  state.onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+  return state
+}
 
 const portrait = 'tb.1.d65fe516.CUxyCWneZ26g9_b7evuyfA'
 
@@ -68,4 +85,43 @@ test('tieba returns undefined when the response body is not JSON', async t => {
   }))
 
   t.is(await tieba('missing'), undefined)
+})
+
+test('.isBlocked flags a non-empty body that is not JSON', t => {
+  t.true(isBlocked({ body: '<html></html>' }))
+  t.false(isBlocked({ body: '' }))
+  t.false(isBlocked({ body: JSON.stringify({ creator: { portrait } }) }))
+})
+
+test('tieba reports an empty body as not found, so it is not retried through a proxy', async t => {
+  const state = onFetchCapturing()
+  const tieba = createTieba(
+    async () => ({ statusCode: 200, body: '' }),
+    state.onFetch
+  )
+
+  t.is(await tieba('missing'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('tieba reports an HTML page as blocked, so onFetch can retry through a proxy', async t => {
+  const state = onFetchCapturing()
+  const tieba = createTieba(
+    async () => ({ statusCode: 200, body: '<html>captcha</html>' }),
+    state.onFetch
+  )
+
+  t.is(await tieba('Mojang'), undefined)
+  t.true(state.outcome.error.blocked)
+})
+
+test('tieba reports a 403 as blocked', async t => {
+  const state = onFetchCapturing()
+  const tieba = createTieba(
+    async () => ({ statusCode: 403, body: '' }),
+    state.onFetch
+  )
+
+  t.is(await tieba('Mojang'), undefined)
+  t.true(state.outcome.error.blocked)
 })
