@@ -689,7 +689,7 @@ test('a challenge page that starts like JSON is still reported as blocked', asyn
   t.true((await provider('kikobeats', context)).error.blocked)
 })
 
-test('per-request options cannot turn retries or thrown HTTP errors back on', async t => {
+test('per-request options cannot turn retries, thrown HTTP errors, body-only or stream responses back on', async t => {
   const { provider, got } = createResolveProvider({
     responses: [{ statusCode: 200, body: { url: AVATAR_URL } }],
     resolve: async ({ providerUrl, request }) =>
@@ -697,6 +697,8 @@ test('per-request options cannot turn retries or thrown HTTP errors back on', as
         await request(providerUrl, {
           retry: { limit: 5 },
           throwHttpErrors: true,
+          resolveBodyOnly: true,
+          isStream: true,
           responseType: 'text'
         })
       ).body.url
@@ -706,6 +708,8 @@ test('per-request options cannot turn retries or thrown HTTP errors back on', as
   const opts = got.firstCall.args[1]
   t.deepEqual(opts.retry, { limit: 0 })
   t.false(opts.throwHttpErrors)
+  t.false(opts.resolveBodyOnly)
+  t.false(opts.isStream)
   t.is(opts.responseType, 'text')
 })
 

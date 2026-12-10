@@ -50,7 +50,12 @@ const isChallengePage = ({ statusCode, headers, body }) =>
   parseJson(body) === undefined &&
   isAntibot({ statusCode, headers, body }).detected
 
-const ESCALATION_CONTRACT = { throwHttpErrors: false, retry: { limit: 0 } }
+const ESCALATION_CONTRACT = {
+  throwHttpErrors: false,
+  retry: { limit: 0 },
+  resolveBodyOnly: false,
+  isStream: false
+}
 
 const toTierGotOpts = ({ timeout, agent } = {}) => ({
   ...(agent && { agent }),
