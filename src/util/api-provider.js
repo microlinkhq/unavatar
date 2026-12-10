@@ -58,6 +58,8 @@ const isChallengePage = ({ statusCode, headers, body }) =>
   !isJson(body) &&
   isAntibot({ statusCode, headers, body }).detected
 
+const ESCALATION_CONTRACT = { throwHttpErrors: false, retry: { limit: 0 } }
+
 const toTierGotOpts = ({ timeout, agent } = {}) => ({
   ...(agent && { agent }),
   ...(timeout && { timeout: { request: timeout } })
@@ -89,8 +91,9 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
         mergeGotOpts(
           { timeout: { request: PROXY_TIMEOUT } },
           gotOpts?.(),
-          { responseType: 'json', throwHttpErrors: false, retry: { limit: 0 } },
+          { responseType: 'json' },
           requestOpts,
+          ESCALATION_CONTRACT,
           toTierGotOpts(tierGotOpts)
         )
       ).catch(error => {

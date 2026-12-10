@@ -13,7 +13,9 @@ const OWN_FETCH_CLIENTS = [
   /require\('microlink\.io'\)/,
   /\bfetch\s*\(/,
   /require\('(node:)?https?'\)/,
-  /require\('undici'\)/
+  /require\('undici'\)/,
+  /globalThis\.fetch/,
+  /require\('(node:)?http2'\)/
 ]
 
 const ALLOWED_OWN_FETCH = new Map([
@@ -23,7 +25,7 @@ const ALLOWED_OWN_FETCH = new Map([
   ],
   [
     'duckduckgo',
-    'It only probes whether the public icon URL, or its www variant, is reachable and returns one of them either way, so a block never loses an avatar.'
+    'It returns a public icon URL whatever its reachability probe answers; the probe only picks between the URL and its www variant, so a block can at worst pick the wrong variant, never lose a lookup that a proxy retry would win.'
   ],
   [
     'microlink',
@@ -67,4 +69,28 @@ test('every allowed exception still exists and still fetches on its own', t => {
       `${name} no longer fetches on its own: remove it from ALLOWED_OWN_FETCH`
     )
   }
+})
+
+test('the guard recognises every way a provider can fetch on its own', t => {
+  const snippets = [
+    "const got = require('got')",
+    'module.exports = ({ reachableUrl }) => reachableUrl(url)',
+    "const ping = require('../util/reachable-url')",
+    "const createClient = require('microlink.io')",
+    'const res = await fetch(url)',
+    'const get = globalThis.fetch',
+    "const https = require('node:https')",
+    "const http = require('http')",
+    "const http2 = require('node:http2')",
+    "const { request } = require('undici')"
+  ]
+
+  for (const snippet of snippets) {
+    t.true(fetchesOnItsOwn(snippet), snippet)
+  }
+  t.false(
+    fetchesOnItsOwn(
+      "module.exports = ({ createApiProvider }) => createApiProvider({ name: 'x' })"
+    )
+  )
 })
