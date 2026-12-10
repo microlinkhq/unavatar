@@ -165,6 +165,7 @@ test('the guard recognises every way a provider can fetch on its own', t => {
   const snippets = [
     "const got = require('got')",
     'module.exports = ({ reachableUrl }) => reachableUrl(url)',
+    'module.exports = ({ got }) => async input => got(getAvatarUrl(input))',
     "const ping = require('../util/reachable-url')",
     "const createClient = require('microlink.io')",
     'const res = await fetch(url)',
