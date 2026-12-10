@@ -62,10 +62,11 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
     name,
     gotOpts,
     isBlocked,
+    tier,
     tierGotOpts,
     log,
     track
-  }) =>
+  }) => {
     async function request (requestUrl, requestOpts) {
       const response = await got(
         requestUrl,
@@ -115,6 +116,10 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
       return { body, statusCode, headers }
     }
 
+    request.tier = tier
+    return request
+  }
+
   const resolveFromSingleResponse =
     ({ name, getter }) =>
       async ({ providerUrl, request, log }) => {
@@ -157,6 +162,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
           name,
           gotOpts,
           isBlocked,
+          tier,
           tierGotOpts,
           log,
           track: code => {

@@ -519,3 +519,19 @@ test('url receives the request context, so a lookup step can run through onFetch
   t.is(await provider('kikobeats', context), AVATAR_URL)
   t.is(seen, context)
 })
+
+test('request exposes the tier it is bound to, so caches can keep tiers apart', async t => {
+  const tiers = []
+  const { provider } = createResolveProvider({
+    responses: [{ statusCode: 200, body: { url: AVATAR_URL } }],
+    resolve: async ({ providerUrl, request }) => {
+      tiers.push(request.tier)
+      return (await request(providerUrl)).body.url
+    },
+    onFetch: ({ attempt }) =>
+      attempt({ tier: 'residential', gotOpts: { agent: {} } })
+  })
+
+  t.is(await provider('kikobeats', context), AVATAR_URL)
+  t.deepEqual(tiers, ['residential'])
+})
