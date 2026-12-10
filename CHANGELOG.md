@@ -1,3 +1,9 @@
+## 3.73.0 (2026-12-10)
+
+### Features
+
+* **providers:** every provider reports blocks so PRO lookups retry through the proxy ([#744](https://github.com/Kikobeats/unavatar/issues/744)) ([e978dca](https://github.com/Kikobeats/unavatar/commit/e978dcae4e19bbd8b20ef3c56c470d494a1e6159))
+
 ## 3.72.24 (2026-12-10)
 
 ## 3.72.23 (2026-12-10)
