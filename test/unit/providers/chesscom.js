@@ -38,6 +38,7 @@ test('chesscom resolves the avatar from the player API', async t => {
     t.is(url, 'https://api.chess.com/pub/player/hikaru')
     t.is(opts.responseType, 'json')
     t.false(opts.throwHttpErrors)
+    t.is(opts.headers['user-agent'], 'unavatar.io (+https://unavatar.io)')
 
     return {
       statusCode: 200,
