@@ -93,17 +93,25 @@ const FETCHING_IDENTIFIERS = [
   'EventSource'
 ]
 
+const QUOTE = '[\'"`]'
+
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const requireOf = names =>
   new RegExp(
-    `require\\('(?:[^']*/)?(?:${names.map(escapeRegExp).join('|')})'\\)`
+    `require\\s*\\(\\s*${QUOTE}(?:[^'"\`]*/)?(?:${names
+      .map(escapeRegExp)
+      .join('|')})${QUOTE}\\s*\\)`
   )
 
 const OWN_FETCH_CLIENTS = [
   new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b`),
   requireOf(FETCHING_MODULES),
-  new RegExp(`require\\('(?:node:)?(?:${NETWORK_BUILTINS.join('|')})'\\)`)
+  new RegExp(
+    `require\\s*\\(\\s*${QUOTE}(?:node:)?(?:${NETWORK_BUILTINS.join(
+      '|'
+    )})${QUOTE}\\s*\\)`
+  )
 ]
 
 const ALLOWED_OWN_FETCH = new Map([
@@ -142,7 +150,7 @@ const commentRanges = source => {
 
 const withoutComments = source =>
   commentRanges(source).reduceRight(
-    (text, [start, end]) => text.slice(0, start) + text.slice(end),
+    (text, [start, end]) => `${text.slice(0, start)} ${text.slice(end)}`,
     source
   )
 
@@ -232,6 +240,14 @@ test('the guard recognises every way a provider can fetch on its own', t => {
       'module.exports = input => /https?:\\/\\//.test(input) ? fetch(input) : undefined'
     )
   )
+  t.true(
+    fetchesOnItsOwn(
+      'module.exports = input => { return/* avatar */fetch(input) }'
+    )
+  )
+  t.true(fetchesOnItsOwn("const http = require/**/('http')"))
+  t.true(fetchesOnItsOwn('const http = require( "node:https" )'))
+  t.true(fetchesOnItsOwn('const getHTML = require(`html-get`)'))
 })
 
 const utilModules = readdirSync(UTIL_DIR)
@@ -284,9 +300,11 @@ test('every builtin a provider requires is classified, so a raw network module c
   ])
   const required = new Set(
     providerSources.flatMap(({ source }) =>
-      [...source.matchAll(/require\('(?:node:)?([^'/]+)[^']*'\)/g)].map(
-        ([, name]) => name
-      )
+      [
+        ...source.matchAll(
+          /require\s*\(\s*['"`](?:node:)?([^'"`/]+)[^'"`]*['"`]\s*\)/g
+        )
+      ].map(([, name]) => name)
     )
   )
   const unclassified = [...required].filter(
