@@ -488,3 +488,18 @@ test('a well-known 404 with a missing fallback profile is NOT_FOUND', async t =>
   await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
   t.is(state.outcome.value, NOT_FOUND)
 })
+
+test('a host answering plain HTML on every path is not a homeserver, so it is NOT_FOUND', async t => {
+  const html = {
+    statusCode: 200,
+    body: '<!doctype html><html><body>Welcome</body></html>'
+  }
+  const got = createGot({
+    'https://nevarro.space/.well-known/matrix/client': html,
+    [NEVARRO_PROFILE_URL]: html
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
+  t.is(state.outcome.value, NOT_FOUND)
+})

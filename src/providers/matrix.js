@@ -95,7 +95,7 @@ const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
     if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
     const profile = parseJson(body)
-    if (typeof profile !== 'object' || profile === null) return undefined
+    if (typeof profile !== 'object' || profile === null) return NOT_FOUND
     return getMediaUrl(homeserverUrl, profile.avatar_url) ?? NOT_FOUND
   }
 
