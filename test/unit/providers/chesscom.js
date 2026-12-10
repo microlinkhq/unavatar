@@ -2,13 +2,23 @@
 
 const { default: test } = require('ava')
 
-const { getAvatar, getAvatarUrl } = require('../../../src/providers/chesscom')
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/chesscom')
 
-const createChesscom = got =>
-  require('../../../src/providers/chesscom')({ got })
+const { getAvatar, getAvatarUrl } = factory
+
+const createChesscom = (got, onFetch) =>
+  factory(createApiProviderCtx({ got, onFetch }))
 
 const avatarUrl =
   'https://images.chesscomfiles.com/uploads/v1/user/15448422.88c010c1.200x200o.3c5619f5441e.png'
+
+const CLOUDFLARE_CHALLENGE =
+  '<!DOCTYPE html><html lang="en-US"><head><title>Just a moment...</title></head></html>'
 
 test('.getAvatarUrl builds the player API URL', t => {
   t.is(getAvatarUrl('hikaru'), 'https://api.chess.com/pub/player/hikaru')
@@ -23,17 +33,17 @@ test('.getAvatarUrl encodes the username', t => {
 })
 
 test('.getAvatar returns the avatar', t => {
-  t.is(getAvatar({ avatar: avatarUrl }), avatarUrl)
+  t.is(getAvatar({ body: { avatar: avatarUrl }, NOT_FOUND }), avatarUrl)
 })
 
-test('.getAvatar treats a missing or empty avatar as a miss', t => {
-  t.is(getAvatar({ username: 'chessnoob123' }), undefined)
-  t.is(getAvatar({ avatar: null }), undefined)
-  t.is(getAvatar({ avatar: '' }), undefined)
-  t.is(getAvatar(undefined), undefined)
+test('.getAvatar treats a missing or empty avatar as not found', t => {
+  t.is(getAvatar({ body: { username: 'chessnoob123' }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: { avatar: null }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: { avatar: '' }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: undefined, NOT_FOUND }), NOT_FOUND)
 })
 
-test('chesscom resolves the avatar from the player API', async t => {
+test('chesscom resolves the avatar from the player API with an identifying user agent', async t => {
   const chesscom = createChesscom(async (url, opts) => {
     t.is(url, 'https://api.chess.com/pub/player/hikaru')
     t.is(opts.responseType, 'json')
@@ -65,4 +75,54 @@ test('chesscom returns undefined when the player is missing', async t => {
   }))
 
   t.is(await chesscom('missing'), undefined)
+})
+
+test('chesscom reports a player without avatar as not found, so it is not retried through a proxy', async t => {
+  let outcome
+  const chesscom = createChesscom(
+    async () => ({ statusCode: 200, body: { username: 'chessnoob123' } }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  )
+
+  await chesscom('chessnoob123')
+  t.is(outcome.value, NOT_FOUND)
+})
+
+test('chesscom reports a Cloudflare 403 challenge as blocked, so onFetch can retry through a proxy', async t => {
+  let outcome
+  const chesscom = createChesscom(
+    async () => ({ statusCode: 403, body: CLOUDFLARE_CHALLENGE }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return undefined
+    }
+  )
+
+  t.is(await chesscom('hikaru'), undefined)
+  t.true(outcome.error.blocked)
+})
+
+test('chesscom resolves through the proxy tier after the origin is blocked', async t => {
+  const tiers = []
+  const chesscom = createChesscom(
+    async (url, opts) => {
+      const tier = opts.agent ? 'proxy' : 'origin'
+      tiers.push(tier)
+      t.is(opts.headers['user-agent'], 'unavatar.io (+https://unavatar.io)')
+      return tier === 'origin'
+        ? { statusCode: 403, body: CLOUDFLARE_CHALLENGE }
+        : { statusCode: 200, body: { avatar: avatarUrl } }
+    },
+    async ({ attempt }) => {
+      const origin = await captureAttempt({ attempt })
+      if (!origin.error?.blocked) return origin.value
+      return attempt({ tier: 'datacenter', gotOpts: { agent: {} } })
+    }
+  )
+
+  t.is(await chesscom('hikaru'), avatarUrl)
+  t.deepEqual(tiers, ['origin', 'proxy'])
 })

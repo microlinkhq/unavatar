@@ -6,23 +6,20 @@ const IDENTIFYING_USER_AGENT = 'unavatar.io (+https://unavatar.io)'
 const getAvatarUrl = input =>
   `${API_URL}/${encodeURIComponent(input.toLowerCase())}`
 
-const getAvatar = body => {
+const getAvatar = ({ body, NOT_FOUND }) => {
   const pic = body?.avatar
-  return typeof pic === 'string' && pic ? pic : undefined
+  return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function chesscom (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false,
-      headers: { 'user-agent': IDENTIFYING_USER_AGENT }
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'chesscom',
+    url: getAvatarUrl,
+    gotOpts: () => ({ headers: { 'user-agent': IDENTIFYING_USER_AGENT } }),
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory
