@@ -454,3 +454,57 @@ test('github resolves through the proxy tier after the origin is rate limited', 
   t.is(await github('josefrancisco.verdu@gmail.com'), KIKO_PROFILE.avatar_url)
   t.deepEqual(tiers, ['origin', 'proxy', 'proxy'])
 })
+
+const KIKO_EMAIL = 'josefrancisco.verdu@gmail.com'
+
+test('github leaves an email open to a proxy retry when a candidate profile fails, instead of calling it not found', async t => {
+  const state = captureOutcome()
+  const github = createGithub(async url => {
+    if (url.includes('/search/users?')) { return { body: { items: [{ login: 'Kikobeats' }] } } }
+    if (url.includes('/users/')) { return { statusCode: 502, body: { message: 'Server Error' } } }
+    if (url.includes('/search/commits?')) return { body: { items: [] } }
+    throw new Error(`Unexpected URL: ${url}`)
+  }, state.onFetch)
+
+  t.is(await github(KIKO_EMAIL), undefined)
+  t.not(state.outcome.value, NOT_FOUND)
+})
+
+test('github never lets a proxy retry join a profile lookup in flight on another tier', async t => {
+  const agent = { https: {} }
+  const profileCalls = []
+  const outcomes = {}
+  const github = createGithub(
+    async (url, opts) => {
+      if (url.includes('/search/users?')) { return { body: { items: [{ login: 'Kikobeats' }] } } }
+      if (url.includes('/search/commits?')) return { body: { items: [] } }
+      if (url.includes('/users/')) {
+        profileCalls.push(Boolean(opts.agent))
+        await new Promise(resolve => setTimeout(resolve, 20))
+        return opts.agent
+          ? { statusCode: 200, body: KIKO_PROFILE }
+          : { statusCode: 429, body: { message: 'rate limited' } }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    },
+    async ({ attempt, tier }) => {
+      const outcome = await captureAttempt({
+        attempt: () =>
+          tier
+            ? attempt({ tier, gotOpts: { agent, timeout: 1000 } })
+            : attempt()
+      })
+      outcomes[tier ?? 'origin'] = outcome
+      return outcome.value
+    }
+  )
+
+  await Promise.all([
+    github(KIKO_EMAIL, {}),
+    github(KIKO_EMAIL, { tier: 'datacenter' })
+  ])
+
+  t.true(outcomes.origin.error.blocked)
+  t.is(outcomes.datacenter.value, KIKO_PROFILE.avatar_url)
+  t.deepEqual(profileCalls.sort(), [false, true])
+})

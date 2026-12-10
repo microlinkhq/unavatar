@@ -535,3 +535,95 @@ test('request exposes the tier it is bound to, so caches can keep tiers apart', 
   t.is(await provider('kikobeats', context), AVATAR_URL)
   t.deepEqual(tiers, ['residential'])
 })
+
+const ANUBIS_CHALLENGE =
+  '<!doctype html><html><head><title>Making sure you&#39;re not a bot!</title><script id="anubis_challenge" type="application/json">{"challenge":"x"}</script></head><body></body></html>'
+
+test('a 200 challenge page read as text is reported as blocked', async t => {
+  const { onFetch } = captureAttempt()
+  const { provider } = createResolveProvider({
+    responses: [
+      {
+        statusCode: 200,
+        headers: { 'content-type': 'text/html' },
+        body: ANUBIS_CHALLENGE
+      }
+    ],
+    resolve: async ({ providerUrl, request }) => {
+      await request(providerUrl, { responseType: 'text' })
+      return NOT_FOUND
+    },
+    onFetch
+  })
+
+  const result = await provider('kikobeats', context)
+  t.true(result.error.blocked)
+})
+
+test('a 200 with a cf-mitigated challenge header is reported as blocked', async t => {
+  const { onFetch } = captureAttempt()
+  const { provider } = createResolveProvider({
+    responses: [
+      {
+        statusCode: 200,
+        headers: { 'cf-mitigated': 'challenge' },
+        body: '<html></html>'
+      }
+    ],
+    resolve: async ({ providerUrl, request }) => {
+      await request(providerUrl, { responseType: 'text' })
+      return NOT_FOUND
+    },
+    onFetch
+  })
+
+  t.true((await provider('kikobeats', context)).error.blocked)
+})
+
+test('a plain HTML page read as text reaches the resolver', async t => {
+  const { provider } = createResolveProvider({
+    responses: [
+      {
+        statusCode: 200,
+        headers: {},
+        body: '<!doctype html><html><body>Welcome</body></html>'
+      }
+    ],
+    resolve: async ({ providerUrl, request }) => {
+      const { body } = await request(providerUrl, { responseType: 'text' })
+      return body.includes('Welcome') ? AVATAR_URL : undefined
+    }
+  })
+
+  t.is(await provider('kikobeats'), AVATAR_URL)
+})
+
+test('per-request options can never undo the tier agent or its timeout', async t => {
+  const agent = { https: {} }
+  const { provider, got } = createResolveProvider({
+    responses: [{ statusCode: 200, body: { url: AVATAR_URL } }],
+    resolve: async ({ providerUrl, request }) =>
+      (
+        await request(providerUrl, {
+          agent: undefined,
+          timeout: { request: 1 }
+        })
+      ).body.url,
+    onFetch: ({ attempt }) =>
+      attempt({ tier: 'datacenter', gotOpts: { agent, timeout: 4000 } })
+  })
+
+  t.is(await provider('kikobeats', context), AVATAR_URL)
+  t.is(got.firstCall.args[1].agent, agent)
+  t.deepEqual(got.firstCall.args[1].timeout, { request: 4000 })
+})
+
+test('a 410 Gone is a definitive miss, never retried through a proxy', async t => {
+  const { onFetch } = captureAttempt()
+  const { provider } = createProvider({
+    response: { statusCode: 410, body: { message: 'gone' } },
+    onFetch
+  })
+
+  t.is((await provider('closed-account', context)).value, NOT_FOUND)
+})

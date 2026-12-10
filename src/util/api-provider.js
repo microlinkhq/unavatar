@@ -1,6 +1,7 @@
 'use strict'
 
 const debug = require('debug-logfmt')('api-provider')
+const isAntibot = require('is-antibot')
 
 const httpStatus = require('./http-status')
 const ExtendableError = require('./error')
@@ -41,6 +42,11 @@ const swallowProviderMiss = error => {
   if (isProviderMiss(error)) return undefined
   throw error
 }
+
+const isChallengePage = ({ url, statusCode, headers, body }) =>
+  typeof body === 'string' &&
+  body !== '' &&
+  isAntibot({ url, statusCode, headers, body }).detected
 
 const toTierGotOpts = ({ timeout, agent } = {}) => ({
   ...(agent && { agent }),
@@ -103,6 +109,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
 
       if (
         BLOCKED_STATUS_CODES.has(statusCode) ||
+        isChallengePage({ url: requestUrl, statusCode, headers, body }) ||
         isBlocked?.({ body, statusCode, headers })
       ) {
         log.error({ statusCode, status: 'blocked' })
@@ -126,7 +133,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
         const response = await request(providerUrl)
         const { statusCode } = response
 
-        if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
+        if (httpStatus.isMissing(statusCode)) return NOT_FOUND
 
         if (statusCode >= httpStatus.BAD_REQUEST) {
           log.error({ statusCode, status: 'upstream_error' })

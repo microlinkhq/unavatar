@@ -451,3 +451,40 @@ test('rethrows a blocked well-known when the fallback profile finds nothing, so 
   t.true(state.outcome.error.blocked)
   t.is(state.outcome.error.statusCode, 403)
 })
+
+const ANUBIS = {
+  statusCode: 200,
+  body: '<!doctype html><html><head><title>Making sure you&#39;re not a bot!</title><script id="anubis_challenge" type="application/json">{"challenge":"x"}</script></head><body></body></html>'
+}
+
+test('a challenged well-known with a missing fallback profile escalates as blocked', async t => {
+  const got = createGot({
+    'https://nevarro.space/.well-known/matrix/client': ANUBIS
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
+  t.true(state.outcome.error.blocked)
+})
+
+test('a failing well-known with a missing fallback profile stays retryable, never NOT_FOUND', async t => {
+  const got = createGot({
+    'https://nevarro.space/.well-known/matrix/client': {
+      statusCode: 503,
+      body: '<html>Service Unavailable</html>'
+    }
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
+  t.not(state.outcome.value, NOT_FOUND)
+  t.false(Boolean(state.outcome.error?.blocked))
+})
+
+test('a well-known 404 with a missing fallback profile is NOT_FOUND', async t => {
+  const got = createGot({})
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
+  t.is(state.outcome.value, NOT_FOUND)
+})

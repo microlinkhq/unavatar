@@ -217,3 +217,31 @@ test('reports a host that answers HTML on the API path as not found, so no proxy
   )
   t.is(state.outcome.value, NOT_FOUND)
 })
+
+test('reports an Anubis challenge on the API path as blocked, not as a missing account', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    headers: { 'content-type': 'text/html' },
+    body: '<!doctype html><html><head><title>Making sure you&#39;re not a bot!</title><script id="anubis_challenge" type="application/json">{"challenge":"x"}</script></head><body></body></html>'
+  })
+  const state = { outcome: undefined }
+  const onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+
+  await createMastodon(got, async () => false, onFetch)('@someone@example.com')
+  t.true(state.outcome.error.blocked)
+})
+
+test('reports a 410 Gone account as not found', async t => {
+  const got = async () => ({ statusCode: 410, body: { error: 'gone' } })
+  const state = { outcome: undefined }
+  const onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+
+  await createMastodon(got, async () => false, onFetch)('@someone@example.com')
+  t.is(state.outcome.value, NOT_FOUND)
+})

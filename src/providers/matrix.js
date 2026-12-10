@@ -63,22 +63,25 @@ const DEFINITIVE_PROFILE_MISSES = new Set([
 
 const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
   const discoverHomeserver = async ({ request, server, wellKnownUrl }) => {
+    const fallback = { homeserverUrl: `https://${server}` }
+
     let response
     try {
       response = await request(wellKnownUrl, { responseType: 'text' })
     } catch (discoveryError) {
-      return { homeserverUrl: `https://${server}`, discoveryError }
+      return { ...fallback, discoveryError }
     }
 
-    const wellKnown =
-      response.statusCode < httpStatus.BAD_REQUEST
-        ? parseJson(response.body)
-        : undefined
+    const { statusCode, body } = response
+    if (statusCode === httpStatus.NOT_FOUND) return fallback
+    if (statusCode >= httpStatus.BAD_REQUEST) {
+      return { ...fallback, isDiscoveryUncertain: true }
+    }
 
     const homeserverUrl = parseHomeserverUrl(
-      wellKnown?.['m.homeserver']?.base_url
+      parseJson(body)?.['m.homeserver']?.base_url
     )
-    if (!homeserverUrl) return { homeserverUrl: `https://${server}` }
+    if (!homeserverUrl) return fallback
     if (await isReservedIp(new URL(homeserverUrl).hostname)) return {}
     return { homeserverUrl }
   }
@@ -106,15 +109,14 @@ const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
     },
     resolve: async ({ input, providerUrl, request }) => {
       const { userId, server } = parseInput(input)
-      const { homeserverUrl, discoveryError } = await discoverHomeserver({
-        request,
-        server,
-        wellKnownUrl: providerUrl
-      })
+      const { homeserverUrl, discoveryError, isDiscoveryUncertain } =
+        await discoverHomeserver({ request, server, wellKnownUrl: providerUrl })
       if (!homeserverUrl) return NOT_FOUND
 
       const avatar = await getProfileAvatar({ request, homeserverUrl, userId })
-      if (discoveryError && typeof avatar !== 'string') throw discoveryError
+      if (typeof avatar === 'string') return avatar
+      if (discoveryError) throw discoveryError
+      if (isDiscoveryUncertain) return undefined
       return avatar
     }
   })
