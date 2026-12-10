@@ -4,19 +4,19 @@ const API_URL = 'https://gitee.com/api/v5/users'
 
 const getAvatarUrl = input => `${API_URL}/${encodeURIComponent(input)}`
 
-const getAvatar = body => body?.avatar_url || undefined
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (body?.avatar_url) return body.avatar_url
+  return body?.login ? NOT_FOUND : undefined
+}
 
-module.exports = ({ got }) =>
-  async function gitee (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'gitee',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

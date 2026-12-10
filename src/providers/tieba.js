@@ -2,6 +2,9 @@
 
 const { default: uniqueRandomArray } = require('unique-random-array')
 
+const httpStatus = require('../util/http-status')
+const parseJson = require('../util/parse-json')
+
 // Mobile user agents get an HTML page instead of the user_json payload.
 const randomDesktopUserAgent = uniqueRandomArray(
   require('top-user-agents/desktop')
@@ -19,26 +22,33 @@ const getAvatar = body => {
   return portrait ? `${PORTRAIT_URL}/${portrait}` : undefined
 }
 
-module.exports = ({ got }) =>
-  async function tieba (input) {
-    // Unknown users respond with an empty body, which is not valid JSON.
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'text',
-      throwHttpErrors: false,
-      headers: { 'user-agent': randomDesktopUserAgent() }
-    })
+const isBlocked = ({ body, statusCode }) =>
+  !httpStatus.isMissing(statusCode) &&
+  Boolean(body) &&
+  parseJson(body) === undefined
 
-    if (statusCode >= 400 || !body) return
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'tieba',
+    url: getAvatarUrl,
+    isBlocked,
+    gotOpts: () => ({ headers: { 'user-agent': randomDesktopUserAgent() } }),
+    resolve: async ({ providerUrl, request }) => {
+      const { body, statusCode } = await request(providerUrl, {
+        responseType: 'text'
+      })
 
-    let json
-    try {
-      json = JSON.parse(body)
-    } catch {
-      return undefined
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
+      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
+      // Unknown users respond with an empty body, which is not valid JSON.
+      if (!body) return NOT_FOUND
+
+      return getAvatar(parseJson(body))
     }
+  })
 
-    return getAvatar(json)
-  }
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
+factory.isBlocked = isBlocked
 
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

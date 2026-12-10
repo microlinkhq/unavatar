@@ -1,5 +1,7 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
+
 const DISCORD_INVITE_HOST_RE =
   /^(?:www\.)?(?:discord\.gg|discord(?:app)?\.com)$/i
 
@@ -61,11 +63,34 @@ const getAvatarUrl = ({ guildId, ogImage, iconHash }) => {
   return `https://cdn.discordapp.com/icons/${resolvedGuildId}/${iconHash}.webp`
 }
 
-module.exports = ({ createHtmlProvider, getOgImage, got }) => {
+const getAvatar = ({ body, ogImage, NOT_FOUND }) => {
+  if (typeof body?.code !== 'string') return undefined
+  const guild = body.guild
+  if (!guild?.icon) return NOT_FOUND
+  return getAvatarUrl({ guildId: guild.id, ogImage, iconHash: guild.icon })
+}
+
+module.exports = ({
+  createHtmlProvider,
+  createApiProvider,
+  getOgImage,
+  NOT_FOUND
+}) => {
   const fromInvite = createHtmlProvider({
     name: 'discord',
     url: buildInviteUrl,
     getter: getOgImage
+  })
+
+  const fromInviteApi = createApiProvider({
+    name: 'discord',
+    url: ({ inviteCode }) => getInviteApiUrl(inviteCode),
+    resolve: async ({ input: { ogImage }, providerUrl, request }) => {
+      const { body, statusCode } = await request(providerUrl)
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
+      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
+      return getAvatar({ body, ogImage, NOT_FOUND })
+    }
   })
 
   return async function discord (input, context) {
@@ -75,22 +100,12 @@ module.exports = ({ createHtmlProvider, getOgImage, got }) => {
     const ogImage = await fromInvite(inviteCode, context)
     if (!ogImage) return
 
-    const metadataResponse = await got(getInviteApiUrl(inviteCode), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
-
-    if (metadataResponse.statusCode >= 400) return
-
-    const guild = metadataResponse.body?.guild
-    const iconHash = guild?.icon
-    const guildId = guild?.id
-
-    return getAvatarUrl({ guildId, ogImage, iconHash })
+    return fromInviteApi({ inviteCode, ogImage }, context)
   }
 }
 
 module.exports.getAvatarUrl = getAvatarUrl
+module.exports.getAvatar = getAvatar
 module.exports.getGuildIdFromOgImage = getGuildIdFromOgImage
 module.exports.getInviteCode = getInviteCode
 module.exports.getInviteUrl = getInviteUrl

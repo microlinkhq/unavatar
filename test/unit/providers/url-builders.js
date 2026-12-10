@@ -3,13 +3,14 @@
 const { default: test } = require('ava')
 
 const { AVATAR_SIZE } = require('../../../src/constant')
+const { createApiProviderCtx } = require('../helpers/create-api-provider')
 
 const {
   getAvatarUrl: duckduckgoUrl
 } = require('../../../src/providers/duckduckgo')
-const github = require('../../../src/providers/github')({
-  constants: { AVATAR_SIZE }
-})
+const github = require('../../../src/providers/github')(
+  createApiProviderCtx({ constants: { AVATAR_SIZE }, got: async () => {} })
+)
 const google = require('../../../src/providers/google')({})
 const gravatar = require('../../../src/providers/gravatar')({
   constants: { AVATAR_SIZE }

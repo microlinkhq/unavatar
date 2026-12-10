@@ -52,7 +52,7 @@ module.exports = ({
    */
   const createHtmlProvider = ({ name, url, getter, htmlOpts }) => {
     async function provider (input, context) {
-      const providerUrl = await url(input)
+      const providerUrl = await url(input, context)
 
       const attempt = async gotOpts => {
         const providerOpts = htmlOpts?.() ?? {}

@@ -10,25 +10,21 @@ const normalizeHandle = input =>
 const getAvatarUrl = input =>
   `${API_URL}/${encodeURIComponent(normalizeHandle(input))}`
 
-const getAvatar = body => {
-  const pic = body?.branding?.icon?.original
-  return typeof pic === 'string' && pic ? pic : undefined
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (!body?.id) return undefined
+  const pic = body.branding?.icon?.original
+  return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function stripe (input) {
-    if (!normalizeHandle(input)) return
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'stripe',
+    url: input => (normalizeHandle(input) ? getAvatarUrl(input) : undefined),
+    gotOpts: () => ({ headers: { 'Stripe-Version': 'unsafe-development' } }),
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false,
-      headers: { 'Stripe-Version': 'unsafe-development' }
-    })
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    if (statusCode >= 400) return
-
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

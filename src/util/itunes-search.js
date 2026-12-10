@@ -2,23 +2,39 @@
 
 const memoize = require('@keyvhq/memoize')
 
+const httpStatus = require('./http-status')
+
 const ITUNES_SEARCH_URL = 'https://itunes.apple.com/search'
 
-const getSearchResults = async ({ got, query }) => {
-  const body = await got(`${ITUNES_SEARCH_URL}?${query}`, {
-    responseType: 'json',
-    resolveBodyOnly: true
-  })
-  return body?.results ?? []
+class MissingSearchError extends Error {}
+
+const getSearchUrl = query => `${ITUNES_SEARCH_URL}?${query}`
+
+const fetchSearchResults = async ({ request, query }) => {
+  const { body, statusCode } = await request(getSearchUrl(query))
+  if (httpStatus.isMissing(statusCode)) throw new MissingSearchError(query)
+  if (statusCode >= httpStatus.BAD_REQUEST) return undefined
+  const results = body?.results
+  return Array.isArray(results) ? results : undefined
 }
 
-const createGetSearchResults = ({ got, itunesSearchCache }) => {
-  const searchResults = query => getSearchResults({ got, query })
-  if (!itunesSearchCache) return searchResults
-
-  return memoize(searchResults, itunesSearchCache, {
-    key: query => query.trim().toLowerCase()
-  })
+const withMissingAsEmpty = search => async args => {
+  try {
+    return await search(args)
+  } catch (error) {
+    if (error instanceof MissingSearchError) return []
+    throw error
+  }
 }
 
-module.exports = { createGetSearchResults }
+const createGetSearchResults = ({ itunesSearchCache } = {}) =>
+  withMissingAsEmpty(
+    itunesSearchCache
+      ? memoize(fetchSearchResults, itunesSearchCache, {
+        key: ({ query }) => query.trim().toLowerCase(),
+        pendingGroup: ({ request }) => request.tier
+      })
+      : fetchSearchResults
+  )
+
+module.exports = { createGetSearchResults, getSearchUrl }

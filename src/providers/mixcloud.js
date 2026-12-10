@@ -12,31 +12,30 @@ const getAvatarUrl = input => `${API_URL}/${encodeURIComponent(input)}/`
 
 const getSquareSize = url => Number(SQUARE_SIZE_RE.exec(url)?.[1] ?? 0)
 
-const getAvatar = body => {
-  const pictures = Object.values(body?.pictures ?? {}).filter(
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (!body?.username) return undefined
+
+  const pictures = Object.values(body.pictures ?? {}).filter(
     url => typeof url === 'string' && getSquareSize(url) > 0
   )
-  if (pictures.length === 0) return
+  if (pictures.length === 0) return NOT_FOUND
 
   const largest = pictures.reduce((best, url) =>
     getSquareSize(url) > getSquareSize(best) ? url : best
   )
 
-  return DEFAULT_PICTURE_RE.test(largest) ? undefined : largest
+  return DEFAULT_PICTURE_RE.test(largest) ? NOT_FOUND : largest
 }
 
-module.exports = ({ got }) =>
-  async function mixcloud (input) {
-    const { body, statusCode } = await got(getAvatarUrl(parseInput(input)), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'mixcloud',
+    url: input => getAvatarUrl(parseInput(input)),
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.parseInput = parseInput
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.parseInput = parseInput
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

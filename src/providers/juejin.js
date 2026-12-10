@@ -2,25 +2,26 @@
 
 const API_URL = 'https://api.juejin.cn/user_api/v1/user/get'
 
+const SUCCESS_ERR_NO = 0
+const INVALID_PARAM_ERR_NO = 2
+
 const getAvatarUrl = input => `${API_URL}?user_id=${encodeURIComponent(input)}`
 
 // Unknown ids still respond `err_no: 0`, but with an empty profile.
-const getAvatar = body => {
-  if (body?.err_no !== 0) return
-  return body.data?.avatar_large || undefined
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (body?.err_no === INVALID_PARAM_ERR_NO) return NOT_FOUND
+  if (body?.err_no !== SUCCESS_ERR_NO) return undefined
+  return body.data?.avatar_large || NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function juejin (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'juejin',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

@@ -1,27 +1,37 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
+
 const WORKSPACES_URL = 'https://bitbucket.org/workspaces'
 const DEFAULT_AVATAR_PATH = '/default_workspace_avatar/'
 
 const getAvatarUrl = input =>
   `${WORKSPACES_URL}/${encodeURIComponent(input)}/avatar/`
 
-const getAvatar = location => {
+const getAvatar = ({ location, NOT_FOUND }) => {
   if (!location) return
   const url = new URL(location, WORKSPACES_URL)
-  return url.pathname.includes(DEFAULT_AVATAR_PATH) ? undefined : url.toString()
+  return url.pathname.includes(DEFAULT_AVATAR_PATH) ? NOT_FOUND : url.toString()
 }
 
-module.exports = ({ got }) =>
-  async function bitbucket (input) {
-    const { headers } = await got(getAvatarUrl(input), {
-      method: 'HEAD',
-      followRedirect: false,
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'bitbucket',
+    url: getAvatarUrl,
+    resolve: async ({ providerUrl, request }) => {
+      const { headers, statusCode } = await request(providerUrl, {
+        method: 'HEAD',
+        responseType: 'text',
+        followRedirect: false
+      })
 
-    return getAvatar(headers.location)
-  }
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
 
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+      return getAvatar({ location: headers?.location, NOT_FOUND })
+    }
+  })
+
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
+
+module.exports = factory

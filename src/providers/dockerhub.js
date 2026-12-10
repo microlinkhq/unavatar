@@ -3,6 +3,7 @@
 const API_URL = 'https://hub.docker.com/v2/users'
 
 const getAvatarUrl = input => `${API_URL}/${encodeURIComponent(input)}/`
+
 const getMaxResGravatarUrl = ({ constants, input }) => {
   const url = new URL(input)
 
@@ -13,19 +14,22 @@ const getMaxResGravatarUrl = ({ constants, input }) => {
   return url.toString()
 }
 
-module.exports = ({ constants, got }) =>
-  async function dockerhub (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
-
-    if (statusCode >= 400) return
-
-    if (!body?.gravatar_url) return undefined
-
+const getAvatar = ({ body, constants, NOT_FOUND }) => {
+  if (body?.gravatar_url) {
     return getMaxResGravatarUrl({ constants, input: body.gravatar_url })
   }
+  return body?.id ? NOT_FOUND : undefined
+}
 
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getMaxResGravatarUrl = getMaxResGravatarUrl
+const factory = ({ createApiProvider, constants, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'dockerhub',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, constants, NOT_FOUND })
+  })
+
+factory.getAvatarUrl = getAvatarUrl
+factory.getMaxResGravatarUrl = getMaxResGravatarUrl
+factory.getAvatar = getAvatar
+
+module.exports = factory

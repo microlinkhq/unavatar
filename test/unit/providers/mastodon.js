@@ -3,7 +3,27 @@
 const { default: test } = require('ava')
 const sinon = require('sinon')
 
-const { parseInput, isValidServer } = require('../../../src/providers/mastodon')
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND,
+  withTextBodies
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/mastodon')
+
+const { parseInput, isValidServer, getAvatar, getAvatarUrl } = factory
+
+const captureOutcome = () => {
+  const state = {}
+  state.onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+  return state
+}
+
+const avatarUrl =
+  'https://files.mastodon.social/accounts/avatars/original/avatar.png'
 
 test('isValidServer accepts bare hosts with optional port', t => {
   t.true(isValidServer('mastodon.social'))
@@ -48,14 +68,45 @@ test('returns undefined for malformed handles', t => {
   t.is(parseInput('@user@a@127.0.0.1'), undefined)
 })
 
-const createMastodon = (got, isReservedIp) =>
-  require('../../../src/providers/mastodon')({ got, isReservedIp })
+const createMastodon = (got, isReservedIp, onFetch) =>
+  factory(
+    createApiProviderCtx({ got: withTextBodies(got), isReservedIp, onFetch })
+  )
+
+test('.getAvatarUrl builds the instance lookup API URL', t => {
+  t.is(
+    getAvatarUrl({ username: 'a&b', server: 'indieweb.social' }),
+    'https://indieweb.social/api/v1/accounts/lookup?acct=a%26b'
+  )
+})
+
+test('.getAvatar reads the account avatar', t => {
+  t.is(
+    getAvatar({ body: { id: '1', avatar: avatarUrl }, NOT_FOUND }),
+    avatarUrl
+  )
+})
+
+test('.getAvatar treats an account without avatar as not found', t => {
+  t.is(getAvatar({ body: { id: '1' }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: { id: '1', avatar: '' }, NOT_FOUND }), NOT_FOUND)
+})
+
+test('.getAvatar leaves a body that is not an account unrecognized', t => {
+  for (const body of [
+    { error: 'Record not found' },
+    {},
+    null,
+    '<html></html>'
+  ]) {
+    t.is(getAvatar({ body, NOT_FOUND }), undefined)
+  }
+})
 
 test('provider calls the instance lookup API and returns avatar', async t => {
-  const avatarUrl =
-    'https://files.mastodon.social/accounts/avatars/original/avatar.png'
   const got = sinon.stub().resolves({
-    body: { avatar: avatarUrl }
+    statusCode: 200,
+    body: { id: '109338671910114622', avatar: avatarUrl }
   })
 
   const mastodon = createMastodon(got, async () => false)
@@ -107,4 +158,135 @@ test('provider blocks reserved IP addresses (SSRF)', async t => {
   }
 
   t.false(got.called)
+})
+
+test('provider reports a missing account as not found, so it is not retried through a proxy', async t => {
+  const got = sinon.stub().resolves({
+    statusCode: 404,
+    body: { error: 'Record not found' }
+  })
+  const state = captureOutcome()
+
+  const mastodon = createMastodon(got, async () => false, state.onFetch)
+  t.is(await mastodon('@nobody@mastodon.social'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('provider reports a 403 challenge as blocked', async t => {
+  const got = sinon.stub().resolves({
+    statusCode: 403,
+    body: '<html><title>Just a moment...</title></html>'
+  })
+  const state = captureOutcome()
+
+  const mastodon = createMastodon(got, async () => false, state.onFetch)
+  t.is(await mastodon('@kiko@indieweb.social'), undefined)
+  t.true(state.outcome.error.blocked)
+})
+
+test('provider checks the instance for SSRF before onFetch runs any tier', async t => {
+  const got = sinon.stub()
+  const isReservedIp = sinon.stub().resolves(true)
+  const mastodon = createMastodon(got, isReservedIp, () =>
+    t.fail('onFetch must not run for a reserved instance')
+  )
+
+  t.is(await mastodon('@user@169.254.169.254'), undefined)
+  t.deepEqual(isReservedIp.args, [['169.254.169.254']])
+  t.false(got.called)
+})
+
+test('reports a host that answers HTML on the API path as not found, so no proxy tier retries it', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    body: '<!doctype html><html><body>Welcome</body></html>'
+  })
+  const state = { outcome: undefined }
+  const onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+
+  t.is(
+    await createMastodon(
+      got,
+      async () => false,
+      onFetch
+    )('@someone@example.com'),
+    undefined
+  )
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('reports an Anubis challenge on the API path as blocked, not as a missing account', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    headers: { 'content-type': 'text/html' },
+    body: '<!doctype html><html><head><title>Making sure you&#39;re not a bot!</title><script id="anubis_challenge" type="application/json">{"challenge":"x"}</script></head><body></body></html>'
+  })
+  const state = { outcome: undefined }
+  const onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+
+  await createMastodon(got, async () => false, onFetch)('@someone@example.com')
+  t.true(state.outcome.error.blocked)
+})
+
+test('reports a 410 Gone account as not found', async t => {
+  const got = async () => ({ statusCode: 410, body: { error: 'gone' } })
+  const state = { outcome: undefined }
+  const onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+
+  await createMastodon(got, async () => false, onFetch)('@someone@example.com')
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('an account whose bio mentions an antibot vendor still resolves', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      id: '109338671910114622',
+      note: '<p>Formerly on the Sucuri Website Firewall team, captcha-delivery.com</p>',
+      avatar: 'https://media.example.social/avatars/alice.png'
+    })
+  })
+
+  t.is(
+    await createMastodon(got, async () => false)('@alice@example.social'),
+    'https://media.example.social/avatars/alice.png'
+  )
+})
+
+test('mastodon escalates a 5xx instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const mastodon = createMastodon(
+    async () => ({ statusCode: 503, body: {} }),
+    async () => false,
+    state.onFetch
+  )
+
+  t.is(await mastodon('@Gargron@mastodon.social'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('mastodon escalates truncated JSON instead of calling the account not found', async t => {
+  const state = captureOutcome()
+  const mastodon = createMastodon(
+    async () => ({
+      statusCode: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: '{"id":'
+    }),
+    async () => false,
+    state.onFetch
+  )
+
+  t.is(await mastodon('@Gargron@mastodon.social'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
 })

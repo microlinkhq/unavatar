@@ -4,6 +4,8 @@ const memoize = require('@keyvhq/memoize')
 const { stringify } = require('querystring')
 const isEmail = require('is-email-like')
 
+const httpStatus = require('../util/http-status')
+
 const GITHUB_API_URL = 'https://api.github.com'
 const SEARCH_USERS_PER_PAGE = 10
 const SEARCH_COMMITS_PER_PAGE = 20
@@ -11,19 +13,9 @@ const COMMIT_SEARCH_ACCEPT_HEADER = 'application/vnd.github+json'
 
 const normalizeValue = value =>
   typeof value === 'string' ? value.trim().toLowerCase() : ''
-const getSearchItems = body => body?.items ?? []
 const getUniqueLogins = candidates => [
   ...new Set(candidates.map(({ login }) => login).filter(Boolean))
 ]
-
-const fetchJsonBody = async ({ got, url, options }) => {
-  const { body } = await got(url, {
-    responseType: 'json',
-    ...options
-  })
-
-  return body
-}
 
 const isResolvableAccount = (user, accountType) =>
   user?.type === accountType &&
@@ -44,44 +36,36 @@ const getAvatarUrl = ({ constants, input }) =>
     size: constants.AVATAR_SIZE
   })}`
 
-const createSearchUsersByEmail =
-  ({ got }) =>
-    async email => {
-      const body = await fetchJsonBody({
-        got,
-        url: `${GITHUB_API_URL}/search/users?q=${encodeURIComponent(
-        email
-      )}&per_page=${SEARCH_USERS_PER_PAGE}`
-      })
-      return getSearchItems(body)
-    }
+const getSearchUsersUrl = email =>
+  `${GITHUB_API_URL}/search/users?q=${encodeURIComponent(
+    email
+  )}&per_page=${SEARCH_USERS_PER_PAGE}`
 
-const createGetUser = ({ githubSearchCache, got }) =>
+const getSearchCommitsUrl = email =>
+  `${GITHUB_API_URL}/search/commits?q=${encodeURIComponent(
+    `author-email:${email}`
+  )}&per_page=${SEARCH_COMMITS_PER_PAGE}`
+
+const getUserUrl = login =>
+  `${GITHUB_API_URL}/users/${encodeURIComponent(login)}`
+
+const isOk = statusCode => statusCode < httpStatus.BAD_REQUEST
+
+const MISSING_PROFILE = null
+
+const createGetUser = githubSearchCache =>
   memoize(
-    login =>
-      fetchJsonBody({
-        got,
-        url: `${GITHUB_API_URL}/users/${encodeURIComponent(login)}`
-      }),
+    async (login, request) => {
+      const { statusCode, body } = await request(getUserUrl(login))
+      if (httpStatus.isMissing(statusCode)) return MISSING_PROFILE
+      return isOk(statusCode) ? body : undefined
+    },
     githubSearchCache,
-    { key: login => `user:${normalizeValue(login)}` }
-  )
-
-const createSearchCommitsByEmail =
-  ({ got }) =>
-    async email => {
-      const body = await fetchJsonBody({
-        got,
-        url: `${GITHUB_API_URL}/search/commits?q=${encodeURIComponent(
-        `author-email:${email}`
-      )}&per_page=${SEARCH_COMMITS_PER_PAGE}`,
-        options: {
-          headers: { accept: COMMIT_SEARCH_ACCEPT_HEADER }
-        }
-      })
-
-      return getSearchItems(body)
+    {
+      key: login => `user:${normalizeValue(login)}`,
+      pendingGroup: (login, request) => request.tier
     }
+  )
 
 const findExactPublicProfileMatches = async ({
   email,
@@ -153,36 +137,86 @@ const findCommitConsensusMatch = async ({ email, searchCommitsByEmail }) => {
   return winner?.avatarUrl
 }
 
-module.exports = ({ constants, githubSearchCache, got }) => {
-  const searchUsersByEmail = createSearchUsersByEmail({ got })
-  const getUser = createGetUser({ githubSearchCache, got })
-  const searchCommitsByEmail = createSearchCommitsByEmail({ got })
+const createEmailLookup = ({ request, getCachedUser }) => {
+  let isConclusive = true
 
-  return async function github (input) {
-    if (!isEmail(input)) return getAvatarUrl({ constants, input })
-    const email = normalizeValue(input)
+  const fetchSearchItems = async (url, options) => {
+    const { statusCode, body } = await request(url, options)
+    if (httpStatus.isMissing(statusCode)) return []
+    const items = body?.items
+    if (isOk(statusCode) && Array.isArray(items)) {
+      if (body.incomplete_results === true) isConclusive = false
+      return items
+    }
+    isConclusive = false
+    return []
+  }
 
-    // Strategy: exact public user email -> user commit consensus ->
-    // exact organization email.
-    const { userAvatarUrl, organizationAvatarUrl } =
-      await findExactPublicProfileMatches({
-        email,
-        getUser,
-        searchUsersByEmail
-      })
-
-    if (userAvatarUrl) return userAvatarUrl
-
-    const userCommitMatch = await findCommitConsensusMatch({
-      email,
-      searchCommitsByEmail
-    })
-    if (userCommitMatch) return userCommitMatch
-
-    return organizationAvatarUrl
+  return {
+    searchUsersByEmail: email => fetchSearchItems(getSearchUsersUrl(email)),
+    searchCommitsByEmail: email =>
+      fetchSearchItems(getSearchCommitsUrl(email), {
+        headers: { accept: COMMIT_SEARCH_ACCEPT_HEADER }
+      }),
+    getUser: async login => {
+      const profile = await getCachedUser(login, request)
+      if (profile === undefined) isConclusive = false
+      return profile
+    },
+    isConclusive: () => isConclusive
   }
 }
 
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.findExactPublicProfileMatches = findExactPublicProfileMatches
-module.exports.findCommitConsensusMatch = findCommitConsensusMatch
+const factory = ({
+  constants,
+  createApiProvider,
+  githubSearchCache,
+  NOT_FOUND
+}) => {
+  const getCachedUser = createGetUser(githubSearchCache)
+
+  const emailProvider = createApiProvider({
+    name: 'github',
+    url: input => getSearchUsersUrl(normalizeValue(input)),
+    resolve: async ({ input, request }) => {
+      const email = normalizeValue(input)
+      const {
+        getUser,
+        searchUsersByEmail,
+        searchCommitsByEmail,
+        isConclusive
+      } = createEmailLookup({ request, getCachedUser })
+
+      // Strategy: exact public user email -> user commit consensus ->
+      // exact organization email.
+      const { userAvatarUrl, organizationAvatarUrl } =
+        await findExactPublicProfileMatches({
+          email,
+          getUser,
+          searchUsersByEmail
+        })
+
+      if (userAvatarUrl) return userAvatarUrl
+
+      const userCommitMatch = await findCommitConsensusMatch({
+        email,
+        searchCommitsByEmail
+      })
+      if (userCommitMatch) return userCommitMatch
+      if (organizationAvatarUrl) return organizationAvatarUrl
+
+      return isConclusive() ? NOT_FOUND : undefined
+    }
+  })
+
+  return async function github (input, context) {
+    if (!isEmail(input)) return getAvatarUrl({ constants, input })
+    return emailProvider(input, context)
+  }
+}
+
+factory.getAvatarUrl = getAvatarUrl
+factory.findExactPublicProfileMatches = findExactPublicProfileMatches
+factory.findCommitConsensusMatch = findCommitConsensusMatch
+
+module.exports = factory

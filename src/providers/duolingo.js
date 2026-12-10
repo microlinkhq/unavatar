@@ -10,28 +10,27 @@ const DEFAULT_PICTURE_PATH_RE = /^\/avatar\/default_\d+\/?$/
 const getAvatarUrl = input =>
   `${API_URL}?${stringify({ username: input, fields: 'users{picture}' })}`
 
-const getAvatar = body => {
-  const pic = body?.users?.[0]?.picture
-  if (typeof pic !== 'string' || !pic) return
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (!Array.isArray(body?.users)) return undefined
+
+  const pic = body.users[0]?.picture
+  if (typeof pic !== 'string' || !pic) return NOT_FOUND
 
   const url = new URL(pic, ORIGIN)
-  if (DEFAULT_PICTURE_PATH_RE.test(url.pathname)) return
+  if (DEFAULT_PICTURE_PATH_RE.test(url.pathname)) return NOT_FOUND
 
   url.pathname = `${url.pathname.replace(/\/$/, '')}/${PICTURE_SIZE}`
   return url.toString()
 }
 
-module.exports = ({ got }) =>
-  async function duolingo (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'duolingo',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

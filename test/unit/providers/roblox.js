@@ -3,12 +3,19 @@
 const { default: test } = require('ava')
 
 const {
-  getAvatar,
-  getAvatarUrl,
-  parseInput
-} = require('../../../src/providers/roblox')
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/roblox')
 
-const createRoblox = got => require('../../../src/providers/roblox')({ got })
+const { getAvatar, getThumbnailUrl, getUserId, parseInput } = factory
+
+const createRoblox = (got, onFetch) =>
+  factory(createApiProviderCtx({ got, onFetch }))
+
+const CLOUDFLARE_CHALLENGE =
+  '<!DOCTYPE html><html lang="en-US"><head><title>Just a moment...</title></head></html>'
 
 const USERS_API_URL = 'https://users.roblox.com/v1/usernames/users'
 const THUMBNAIL_URL =
@@ -42,23 +49,48 @@ test('.parseInput reads an id: prefix as a user id', t => {
   t.deepEqual(parseInput('id:156'), { type: 'id', value: '156' })
 })
 
-test('.getAvatarUrl builds the 720x720 headshot URL', t => {
-  t.is(getAvatarUrl(156), THUMBNAIL_URL)
+test('.getThumbnailUrl builds the 720x720 headshot URL', t => {
+  t.is(getThumbnailUrl(156), THUMBNAIL_URL)
 })
 
 test('.getAvatar returns imageUrl for a completed thumbnail', t => {
-  t.is(getAvatar(completedThumbnail.body), IMAGE_URL)
+  t.is(getAvatar({ body: completedThumbnail.body, NOT_FOUND }), IMAGE_URL)
 })
 
-test('.getAvatar treats non-completed or empty thumbnails as a miss', t => {
-  t.is(getAvatar({ data: [] }), undefined)
-  t.is(getAvatar({}), undefined)
+test('.getAvatar treats an unknown user or a moderated thumbnail as not found', t => {
+  t.is(getAvatar({ body: { data: [] }, NOT_FOUND }), NOT_FOUND)
   t.is(
-    getAvatar({ data: [{ state: 'Pending', imageUrl: IMAGE_URL }] }),
+    getAvatar({
+      body: { data: [{ state: 'Blocked', imageUrl: '' }] },
+      NOT_FOUND
+    }),
+    NOT_FOUND
+  )
+})
+
+test('.getAvatar treats pending or unexpected thumbnails as empty', t => {
+  t.is(getAvatar({ body: {}, NOT_FOUND }), undefined)
+  t.is(
+    getAvatar({
+      body: { data: [{ state: 'Pending', imageUrl: IMAGE_URL }] },
+      NOT_FOUND
+    }),
     undefined
   )
-  t.is(getAvatar({ data: [{ state: 'Blocked', imageUrl: '' }] }), undefined)
-  t.is(getAvatar({ data: [{ state: 'Completed', imageUrl: '' }] }), undefined)
+  t.is(
+    getAvatar({
+      body: { data: [{ state: 'Completed', imageUrl: '' }] },
+      NOT_FOUND
+    }),
+    undefined
+  )
+})
+
+test('.getUserId reads the user id, or not found for an unknown username', t => {
+  t.is(getUserId({ body: { data: [{ id: 156 }] }, NOT_FOUND }), 156)
+  t.is(getUserId({ body: { data: [] }, NOT_FOUND }), NOT_FOUND)
+  t.is(getUserId({ body: {}, NOT_FOUND }), undefined)
+  t.is(getUserId({ body: { data: [{ id: 'x' }] }, NOT_FOUND }), undefined)
 })
 
 test('roblox resolves a username to its headshot', async t => {
@@ -147,3 +179,118 @@ test('roblox returns undefined for an unknown user id', async t => {
 
   t.is(await roblox('id:999999999999'), undefined)
 })
+
+test('roblox reports an unknown username as not found, so it is not retried through a proxy', async t => {
+  let outcome
+  const roblox = createRoblox(
+    async () => ({ statusCode: 200, body: { data: [] } }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  )
+
+  await roblox('zzqx_no_such_user_9f3k2')
+  t.is(outcome.value, NOT_FOUND)
+})
+
+test('roblox reports an unknown user id as not found', async t => {
+  let outcome
+  const roblox = createRoblox(
+    async () => ({ statusCode: 200, body: { data: [] } }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  )
+
+  await roblox('id:999999999999')
+  t.is(outcome.value, NOT_FOUND)
+})
+
+for (const blockedUrl of [USERS_API_URL, THUMBNAIL_URL]) {
+  test(`roblox reports a 403 on ${
+    new URL(blockedUrl).hostname
+  } as blocked`, async t => {
+    let outcome
+    const roblox = createRoblox(
+      async url =>
+        url === blockedUrl
+          ? { statusCode: 403, body: CLOUDFLARE_CHALLENGE }
+          : url === USERS_API_URL
+            ? { statusCode: 200, body: { data: [{ id: 156 }] } }
+            : completedThumbnail,
+      async ({ attempt }) => {
+        outcome = await captureAttempt({ attempt })
+        return undefined
+      }
+    )
+
+    t.is(await roblox('builderman'), undefined)
+    t.true(outcome.error.blocked)
+  })
+}
+
+test('roblox reports a 429 on the username lookup as blocked', async t => {
+  let outcome
+  const roblox = createRoblox(
+    async () => ({
+      statusCode: 429,
+      body: { errors: [{ code: 0, message: 'Too many requests' }] }
+    }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return undefined
+    }
+  )
+
+  await roblox('builderman')
+  t.true(outcome.error.blocked)
+  t.is(outcome.error.statusCode, 429)
+})
+
+const robloxOutcome = async (got, input) => {
+  let outcome
+  const roblox = createRoblox(got, async ({ attempt }) => {
+    outcome = await captureAttempt({ attempt })
+    return outcome.value
+  })
+  await roblox(input)
+  return outcome
+}
+
+test('roblox escalates a username lookup that answers 5xx instead of reporting not found', async t => {
+  const outcome = await robloxOutcome(
+    async () => ({ statusCode: 503, body: {} }),
+    'builderman'
+  )
+
+  t.is(outcome.error.code, 'empty_getter_result')
+})
+
+test('roblox escalates a thumbnail lookup that answers 5xx instead of reporting not found', async t => {
+  const outcome = await robloxOutcome(
+    async () => ({ statusCode: 503, body: {} }),
+    'id:156'
+  )
+
+  t.is(outcome.error.code, 'empty_getter_result')
+})
+
+for (const statusCode of [404, 410]) {
+  test(`roblox reports a ${statusCode} username lookup as not found`, async t => {
+    const outcome = await robloxOutcome(
+      async () => ({ statusCode, body: {} }),
+      'builderman'
+    )
+    t.is(outcome.value, NOT_FOUND)
+  })
+
+  test(`roblox reports a ${statusCode} thumbnail lookup as not found`, async t => {
+    const outcome = await robloxOutcome(
+      async () => ({ statusCode, body: {} }),
+      'id:156'
+    )
+    t.is(outcome.value, NOT_FOUND)
+  })
+}

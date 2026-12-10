@@ -5,24 +5,23 @@ const DEFAULT_AVATAR_PATH = '/assets/default/'
 
 const getAvatarUrl = input => `${API_URL}/${encodeURIComponent(input)}`
 
-const getAvatar = body => {
-  const url = body?.data?.profileImageUrl
-  if (typeof url !== 'string' || !url) return
-  if (new URL(url).pathname.startsWith(DEFAULT_AVATAR_PATH)) return
+const getAvatar = ({ body, NOT_FOUND }) => {
+  const data = body?.data
+  if (!data || typeof data !== 'object') return undefined
+  const url = data.profileImageUrl
+  if (typeof url !== 'string' || !url) return NOT_FOUND
+  if (new URL(url).pathname.startsWith(DEFAULT_AVATAR_PATH)) return NOT_FOUND
   return url
 }
 
-module.exports = ({ got }) =>
-  async function note (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'note',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

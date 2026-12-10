@@ -4,16 +4,57 @@ const { default: test } = require('ava')
 const Keyv = require('@keyvhq/core')
 
 const { AVATAR_SIZE } = require('../../../src/constant')
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/github')
 
-const createGithub = got =>
-  require('../../../src/providers/github')({
-    constants: { AVATAR_SIZE },
-    githubSearchCache: new Keyv({
-      namespace: 'github-search-test',
-      store: new Map()
-    }),
-    got
+const ok = body => ({ statusCode: 200, body })
+
+const createGithub = (routeGot, onFetch) =>
+  factory(
+    createApiProviderCtx({
+      constants: { AVATAR_SIZE },
+      githubSearchCache: new Keyv({
+        namespace: 'github-search-test',
+        store: new Map()
+      }),
+      got: async (url, opts) => {
+        const response = await routeGot(url, opts)
+        return 'statusCode' in response ? response : ok(response.body)
+      },
+      onFetch
+    })
+  )
+
+const captureOutcome = () => {
+  const state = {}
+  state.onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+  return state
+}
+
+const KIKO_PROFILE = {
+  login: 'Kikobeats',
+  type: 'User',
+  email: 'josefrancisco.verdu@gmail.com',
+  avatar_url: 'https://avatars.githubusercontent.com/u/2096101?v=4'
+}
+
+test('github builds the avatar URL for a username without any request', async t => {
+  const github = createGithub(async url => {
+    throw new Error(`Unexpected URL: ${url}`)
   })
+
+  t.is(
+    await github('kikobeats'),
+    `https://github.com/kikobeats.png?size=${AVATAR_SIZE}`
+  )
+})
 
 test('github resolves exact public profile email match', async t => {
   const github = createGithub(async (url, opts) => {
@@ -276,4 +317,265 @@ test('github resolves organization email when user resolution fails', async t =>
   const result = await github('hello@microlink.io')
 
   t.is(result, 'https://avatars.githubusercontent.com/u/13122722?v=4')
+})
+
+test('github requests the user search first with the normalized email', async t => {
+  const urls = []
+  const github = createGithub(async url => {
+    urls.push(url)
+    if (url.includes('/search/users?')) {
+      return { body: { items: [{ login: 'Kikobeats' }] } }
+    }
+    if (url.endsWith('/users/Kikobeats')) return { body: KIKO_PROFILE }
+    throw new Error(`Unexpected URL: ${url}`)
+  })
+
+  t.is(await github('JoseFrancisco.Verdu@gmail.com'), KIKO_PROFILE.avatar_url)
+  t.deepEqual(urls, [
+    'https://api.github.com/search/users?q=josefrancisco.verdu%40gmail.com&per_page=10',
+    'https://api.github.com/users/Kikobeats'
+  ])
+})
+
+test('github reports an email with no user, commit or organization match as not found, so it is not retried through a proxy', async t => {
+  const state = captureOutcome()
+  const github = createGithub(async url => {
+    if (url.includes('/search/')) return { body: { items: [] } }
+    throw new Error(`Unexpected URL: ${url}`)
+  }, state.onFetch)
+
+  t.is(await github('nobody@example.com'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('github leaves a failed search open to a proxy retry instead of calling it not found', async t => {
+  const state = captureOutcome()
+  const github = createGithub(async url => {
+    if (url.includes('/search/users?')) {
+      return { statusCode: 422, body: { message: 'Validation Failed' } }
+    }
+    if (url.includes('/search/commits?')) return { body: { items: [] } }
+    throw new Error(`Unexpected URL: ${url}`)
+  }, state.onFetch)
+
+  t.is(await github('nobody@example.com'), undefined)
+  t.false(state.outcome.error.blocked)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+for (const [label, blockedUrl] of [
+  ['user search', '/search/users?'],
+  ['profile lookup', '/users/Kikobeats'],
+  ['commit search', '/search/commits?']
+]) {
+  test(`github reports a rate limit on the ${label} as blocked`, async t => {
+    const state = captureOutcome()
+    const github = createGithub(async url => {
+      if (url.includes(blockedUrl)) {
+        return { statusCode: 403, body: { message: 'API rate limit exceeded' } }
+      }
+      if (url.includes('/search/users?')) {
+        return { body: { items: [{ login: 'Kikobeats' }] } }
+      }
+      if (url.endsWith('/users/Kikobeats')) {
+        return { body: { ...KIKO_PROFILE, email: 'other@example.com' } }
+      }
+      if (url.includes('/search/commits?')) return { body: { items: [] } }
+      throw new Error(`Unexpected URL: ${url}`)
+    }, state.onFetch)
+
+    t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+    t.true(state.outcome.error.blocked)
+  })
+}
+
+test('github never caches a blocked profile lookup', async t => {
+  let getUserCalls = 0
+  const github = createGithub(async url => {
+    if (url.includes('/search/users?')) {
+      return { body: { items: [{ login: 'Kikobeats' }] } }
+    }
+    if (url.endsWith('/users/Kikobeats')) {
+      getUserCalls++
+      return getUserCalls === 1
+        ? { statusCode: 429, body: { message: 'slow down' } }
+        : { body: KIKO_PROFILE }
+    }
+    throw new Error(`Unexpected URL: ${url}`)
+  })
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(await github('josefrancisco.verdu@gmail.com'), KIKO_PROFILE.avatar_url)
+  t.is(getUserCalls, 2)
+})
+
+test('github never caches a failed profile lookup', async t => {
+  let getUserCalls = 0
+  const github = createGithub(async url => {
+    if (url.includes('/search/users?')) {
+      return { body: { items: [{ login: 'Kikobeats' }] } }
+    }
+    if (url.includes('/search/commits?')) return { body: { items: [] } }
+    if (url.endsWith('/users/Kikobeats')) {
+      getUserCalls++
+      return getUserCalls === 1
+        ? { statusCode: 502, body: { message: 'bad gateway' } }
+        : { body: KIKO_PROFILE }
+    }
+    throw new Error(`Unexpected URL: ${url}`)
+  })
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(await github('josefrancisco.verdu@gmail.com'), KIKO_PROFILE.avatar_url)
+  t.is(getUserCalls, 2)
+})
+
+test('github resolves through the proxy tier after the origin is rate limited', async t => {
+  const tiers = []
+  const github = createGithub(
+    async (url, opts) => {
+      const tier = opts.agent ? 'proxy' : 'origin'
+      tiers.push(tier)
+      if (tier === 'origin') {
+        return { statusCode: 403, body: { message: 'API rate limit exceeded' } }
+      }
+      if (url.includes('/search/users?')) {
+        return { body: { items: [{ login: 'Kikobeats' }] } }
+      }
+      return { body: KIKO_PROFILE }
+    },
+    async ({ attempt }) => {
+      const origin = await captureAttempt({ attempt })
+      if (!origin.error?.blocked) return origin.value
+      return attempt({ tier: 'datacenter', gotOpts: { agent: {} } })
+    }
+  )
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), KIKO_PROFILE.avatar_url)
+  t.deepEqual(tiers, ['origin', 'proxy', 'proxy'])
+})
+
+const KIKO_EMAIL = 'josefrancisco.verdu@gmail.com'
+
+test('github leaves an email open to a proxy retry when a candidate profile fails, instead of calling it not found', async t => {
+  const state = captureOutcome()
+  const github = createGithub(async url => {
+    if (url.includes('/search/users?')) {
+      return { body: { items: [{ login: 'Kikobeats' }] } }
+    }
+    if (url.includes('/users/')) {
+      return { statusCode: 502, body: { message: 'Server Error' } }
+    }
+    if (url.includes('/search/commits?')) return { body: { items: [] } }
+    throw new Error(`Unexpected URL: ${url}`)
+  }, state.onFetch)
+
+  t.is(await github(KIKO_EMAIL), undefined)
+  t.not(state.outcome.value, NOT_FOUND)
+})
+
+test('github never lets a proxy retry join a profile lookup in flight on another tier', async t => {
+  const agent = { https: {} }
+  const profileCalls = []
+  const outcomes = {}
+  const github = createGithub(
+    async (url, opts) => {
+      if (url.includes('/search/users?')) {
+        return { body: { items: [{ login: 'Kikobeats' }] } }
+      }
+      if (url.includes('/search/commits?')) return { body: { items: [] } }
+      if (url.includes('/users/')) {
+        profileCalls.push(Boolean(opts.agent))
+        await new Promise(resolve => setTimeout(resolve, 20))
+        return opts.agent
+          ? { statusCode: 200, body: KIKO_PROFILE }
+          : { statusCode: 429, body: { message: 'rate limited' } }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    },
+    async ({ attempt, tier }) => {
+      const outcome = await captureAttempt({
+        attempt: () =>
+          tier
+            ? attempt({ tier, gotOpts: { agent, timeout: 1000 } })
+            : attempt()
+      })
+      outcomes[tier ?? 'origin'] = outcome
+      return outcome.value
+    }
+  )
+
+  await Promise.all([
+    github(KIKO_EMAIL, {}),
+    github(KIKO_EMAIL, { tier: 'datacenter' })
+  ])
+
+  t.true(outcomes.origin.error.blocked)
+  t.is(outcomes.datacenter.value, KIKO_PROFILE.avatar_url)
+  t.deepEqual(profileCalls.sort(), [false, true])
+})
+
+test('github escalates a search that answers without an items list instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const github = createGithub(
+    async () => ({ statusCode: 200, body: {} }),
+    state.onFetch
+  )
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('github reports a candidate whose profile is gone as conclusive, so a miss is not retried', async t => {
+  const state = captureOutcome()
+  const github = createGithub(async url => {
+    if (url.includes('/search/users')) {
+      return { statusCode: 200, body: { items: [{ login: 'stale' }] } }
+    }
+    if (url.includes('/users/stale')) return { statusCode: 404, body: {} }
+    return { statusCode: 200, body: { items: [] } }
+  }, state.onFetch)
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('github leaves an incomplete search open to a proxy retry instead of calling it not found', async t => {
+  const state = captureOutcome()
+  const github = createGithub(
+    async () => ({
+      statusCode: 200,
+      body: { incomplete_results: true, items: [] }
+    }),
+    state.onFetch
+  )
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('github still resolves a match from an incomplete search', async t => {
+  const github = createGithub(async url => {
+    if (url.includes('/search/users')) {
+      return {
+        statusCode: 200,
+        body: { incomplete_results: true, items: [{ login: 'Kikobeats' }] }
+      }
+    }
+    if (url.includes('/users/Kikobeats')) { return { statusCode: 200, body: KIKO_PROFILE } }
+    return { statusCode: 200, body: { items: [] } }
+  })
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), KIKO_PROFILE.avatar_url)
+})
+
+test('github reports a 404 search as conclusive', async t => {
+  const state = captureOutcome()
+  const github = createGithub(
+    async () => ({ statusCode: 404, body: {} }),
+    state.onFetch
+  )
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
 })
