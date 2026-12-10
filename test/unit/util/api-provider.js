@@ -735,3 +735,32 @@ test('a JSON body with a byte-order mark is still JSON, in text and in JSON mode
   t.is(await provider('alice'), AVATAR_URL)
   t.deepEqual(got.firstCall.args[1].parseJson('\uFEFF{"id":1}'), { id: 1 })
 })
+
+test('a challenge header on an empty body, as a HEAD request gets, is reported as blocked', async t => {
+  const { onFetch } = captureAttempt()
+  const { provider } = createResolveProvider({
+    responses: [
+      { statusCode: 200, headers: { 'cf-mitigated': 'challenge' }, body: '' }
+    ],
+    resolve: async ({ providerUrl, request }) => {
+      await request(providerUrl, { method: 'HEAD', responseType: 'text' })
+      return undefined
+    },
+    onFetch
+  })
+
+  t.true((await provider('kikobeats', context)).error.blocked)
+})
+
+test('an empty body without challenge evidence reaches the resolver', async t => {
+  const { provider } = createResolveProvider({
+    responses: [
+      { statusCode: 302, headers: { location: AVATAR_URL }, body: '' }
+    ],
+    resolve: async ({ providerUrl, request }) =>
+      (await request(providerUrl, { method: 'HEAD', responseType: 'text' }))
+        .headers.location
+  })
+
+  t.is(await provider('kikobeats'), AVATAR_URL)
+})

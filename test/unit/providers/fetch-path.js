@@ -127,8 +127,11 @@ const providerSources = readdirSync(PROVIDERS_DIR)
     source: readFileSync(path.join(PROVIDERS_DIR, file), 'utf8')
   }))
 
+const STRING_OR_COMMENT =
+  /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
+
 const withoutComments = source =>
-  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  source.replace(STRING_OR_COMMENT, (match, string) => string ?? '')
 
 const fetchesOnItsOwn = source =>
   OWN_FETCH_CLIENTS.some(pattern => pattern.test(withoutComments(source)))
@@ -198,6 +201,19 @@ test('the guard recognises every way a provider can fetch on its own', t => {
   )
   t.false(fetchesOnItsOwn('  // so we use each login to fetch full profiles.'))
   t.false(fetchesOnItsOwn('/* got is injected by the factory */'))
+  t.false(
+    fetchesOnItsOwn("const url = 'https://example.com' // fetch it later")
+  )
+  t.true(
+    fetchesOnItsOwn(
+      "const opts = { headers: { accept: '*/*' } }\nconst client = require('@kikobeats/got') /* load profile */"
+    )
+  )
+  t.true(
+    fetchesOnItsOwn(
+      "const url = 'https://api.example.com'; module.exports = () => fetch(url)"
+    )
+  )
 })
 
 const utilModules = readdirSync(UTIL_DIR)

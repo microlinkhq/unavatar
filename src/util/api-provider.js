@@ -46,7 +46,6 @@ const swallowProviderMiss = error => {
 
 const isChallengePage = ({ statusCode, headers, body }) =>
   typeof body === 'string' &&
-  body !== '' &&
   parseJson(body) === undefined &&
   isAntibot({ statusCode, headers, body }).detected
 

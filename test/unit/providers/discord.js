@@ -13,13 +13,8 @@ const {
 
 const factory = require('../../../src/providers/discord')
 
-const {
-  getAvatarUrl,
-  getGuildAvatar,
-  getGuildIdFromOgImage,
-  getInviteCode,
-  getInviteUrl
-} = factory
+const { getAvatarUrl, getGuildIdFromOgImage, getInviteCode, getInviteUrl } =
+  factory
 
 const SPLASH_OG_IMAGE =
   'https://cdn.discordapp.com/splashes/639065840754622475/9a447505db14c30c89483fe4f32a5876.jpg?size=512'
@@ -132,6 +127,7 @@ test('provider resolves guild icon URL from invite page + API metadata', async t
   const got = sinon.stub().resolves({
     statusCode: 200,
     body: {
+      code: 'eret',
       guild: {
         id: '639065840754622475',
         icon: '478c3c7a8bdb680844442050c4ead285'
@@ -178,19 +174,39 @@ test('provider returns undefined when API metadata is not found', async t => {
   t.true(got.calledOnce)
 })
 
-test('.getGuildAvatar treats a guild without icon as not found', t => {
+const { getAvatar } = factory
+
+test('.getAvatar treats an invite without a guild icon as not found', t => {
   t.is(
-    getGuildAvatar({ body: { guild: { id: '1', icon: null } }, NOT_FOUND }),
+    getAvatar({
+      body: { code: 'eret', guild: { id: '1', icon: null } },
+      NOT_FOUND
+    }),
     NOT_FOUND
   )
-  t.is(getGuildAvatar({ body: {}, NOT_FOUND }), NOT_FOUND)
+  t.is(
+    getAvatar({ body: { code: 'eret', channel: { type: 3 } }, NOT_FOUND }),
+    NOT_FOUND
+  )
+})
+
+test('.getAvatar treats a body that is not an invite as empty, so onFetch can retry it', t => {
+  t.is(getAvatar({ body: {}, NOT_FOUND }), undefined)
+  t.is(getAvatar({ body: undefined, NOT_FOUND }), undefined)
+  t.is(
+    getAvatar({ body: { guild: { id: '1', icon: null } }, NOT_FOUND }),
+    undefined
+  )
 })
 
 test('provider falls back to the og:image guild id when the API omits it', async t => {
   const discord = createDiscord({
     got: sinon.stub().resolves({
       statusCode: 200,
-      body: { guild: { icon: '478c3c7a8bdb680844442050c4ead285' } }
+      body: {
+        code: 'eret',
+        guild: { icon: '478c3c7a8bdb680844442050c4ead285' }
+      }
     })
   })
 
@@ -202,7 +218,7 @@ for (const [title, response] of [
   ['an invite that is gone', { statusCode: 410, body: {} }],
   [
     'a guild without icon',
-    { statusCode: 200, body: { guild: { id: '1', icon: null } } }
+    { statusCode: 200, body: { code: 'eret', guild: { id: '1', icon: null } } }
   ]
 ]) {
   test(`provider reports ${title} as not found, so it is not retried through a proxy`, async t => {
@@ -251,7 +267,10 @@ test('provider passes the request context to both lookups', async t => {
         },
     got: sinon.stub().resolves({
       statusCode: 200,
-      body: { guild: { icon: '478c3c7a8bdb680844442050c4ead285' } }
+      body: {
+        code: 'eret',
+        guild: { icon: '478c3c7a8bdb680844442050c4ead285' }
+      }
     }),
     onFetch: async ({ attempt, req }) => {
       contexts.push({ req })

@@ -305,3 +305,28 @@ test('apple-store escalates a name search without a results list instead of repo
   t.is(await provider('name:WhatsApp'), undefined)
   t.is(state.outcome.error.code, 'empty_getter_result')
 })
+
+for (const statusCode of [404, 410]) {
+  test(`apple-store reports a ${statusCode} app lookup as not found`, async t => {
+    const state = captureOutcome()
+    const provider = createAppleStore({
+      got: async () => ({ statusCode, body: {} }),
+      onFetch: state.onFetch
+    })
+
+    t.is(await provider('id:310633997'), undefined)
+    t.is(state.outcome.value, NOT_FOUND)
+  })
+
+  test(`apple-store reports a ${statusCode} name search as not found`, async t => {
+    const state = captureOutcome()
+    const provider = createAppleStore({
+      got: async () => ({ statusCode, body: {} }),
+      onFetch: state.onFetch,
+      itunesSearchCache: createSearchCache()
+    })
+
+    t.is(await provider('name:WhatsApp'), undefined)
+    t.is(state.outcome.value, NOT_FOUND)
+  })
+}

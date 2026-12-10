@@ -9,7 +9,7 @@ const {
 } = require('../helpers/create-api-provider')
 const factory = require('../../../src/providers/roblox')
 
-const { getAvatar, getAvatarUrl, getUserId, parseInput } = factory
+const { getAvatar, getThumbnailUrl, getUserId, parseInput } = factory
 
 const createRoblox = (got, onFetch) =>
   factory(createApiProviderCtx({ got, onFetch }))
@@ -49,8 +49,8 @@ test('.parseInput reads an id: prefix as a user id', t => {
   t.deepEqual(parseInput('id:156'), { type: 'id', value: '156' })
 })
 
-test('.getAvatarUrl builds the 720x720 headshot URL', t => {
-  t.is(getAvatarUrl(156), THUMBNAIL_URL)
+test('.getThumbnailUrl builds the 720x720 headshot URL', t => {
+  t.is(getThumbnailUrl(156), THUMBNAIL_URL)
 })
 
 test('.getAvatar returns imageUrl for a completed thumbnail', t => {
@@ -276,3 +276,21 @@ test('roblox escalates a thumbnail lookup that answers 5xx instead of reporting 
 
   t.is(outcome.error.code, 'empty_getter_result')
 })
+
+for (const statusCode of [404, 410]) {
+  test(`roblox reports a ${statusCode} username lookup as not found`, async t => {
+    const outcome = await robloxOutcome(
+      async () => ({ statusCode, body: {} }),
+      'builderman'
+    )
+    t.is(outcome.value, NOT_FOUND)
+  })
+
+  test(`roblox reports a ${statusCode} thumbnail lookup as not found`, async t => {
+    const outcome = await robloxOutcome(
+      async () => ({ statusCode, body: {} }),
+      'id:156'
+    )
+    t.is(outcome.value, NOT_FOUND)
+  })
+}

@@ -63,8 +63,9 @@ const getAvatarUrl = ({ guildId, ogImage, iconHash }) => {
   return `https://cdn.discordapp.com/icons/${resolvedGuildId}/${iconHash}.webp`
 }
 
-const getGuildAvatar = ({ body, ogImage, NOT_FOUND }) => {
-  const guild = body?.guild
+const getAvatar = ({ body, ogImage, NOT_FOUND }) => {
+  if (typeof body?.code !== 'string') return undefined
+  const guild = body.guild
   if (!guild?.icon) return NOT_FOUND
   return getAvatarUrl({ guildId: guild.id, ogImage, iconHash: guild.icon })
 }
@@ -88,7 +89,7 @@ module.exports = ({
       const { body, statusCode } = await request(providerUrl)
       if (httpStatus.isMissing(statusCode)) return NOT_FOUND
       if (statusCode >= httpStatus.BAD_REQUEST) return undefined
-      return getGuildAvatar({ body, ogImage, NOT_FOUND })
+      return getAvatar({ body, ogImage, NOT_FOUND })
     }
   })
 
@@ -104,7 +105,7 @@ module.exports = ({
 }
 
 module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getGuildAvatar = getGuildAvatar
+module.exports.getAvatar = getAvatar
 module.exports.getGuildIdFromOgImage = getGuildIdFromOgImage
 module.exports.getInviteCode = getInviteCode
 module.exports.getInviteUrl = getInviteUrl

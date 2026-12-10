@@ -525,3 +525,57 @@ test('github escalates a search that answers without an items list instead of re
   t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
   t.is(state.outcome.error.code, 'empty_getter_result')
 })
+
+test('github reports a candidate whose profile is gone as conclusive, so a miss is not retried', async t => {
+  const state = captureOutcome()
+  const github = createGithub(async url => {
+    if (url.includes('/search/users')) {
+      return { statusCode: 200, body: { items: [{ login: 'stale' }] } }
+    }
+    if (url.includes('/users/stale')) return { statusCode: 404, body: {} }
+    return { statusCode: 200, body: { items: [] } }
+  }, state.onFetch)
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('github leaves an incomplete search open to a proxy retry instead of calling it not found', async t => {
+  const state = captureOutcome()
+  const github = createGithub(
+    async () => ({
+      statusCode: 200,
+      body: { incomplete_results: true, items: [] }
+    }),
+    state.onFetch
+  )
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('github still resolves a match from an incomplete search', async t => {
+  const github = createGithub(async url => {
+    if (url.includes('/search/users')) {
+      return {
+        statusCode: 200,
+        body: { incomplete_results: true, items: [{ login: 'Kikobeats' }] }
+      }
+    }
+    if (url.includes('/users/Kikobeats')) { return { statusCode: 200, body: KIKO_PROFILE } }
+    return { statusCode: 200, body: { items: [] } }
+  })
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), KIKO_PROFILE.avatar_url)
+})
+
+test('github reports a 404 search as conclusive', async t => {
+  const state = captureOutcome()
+  const github = createGithub(
+    async () => ({ statusCode: 404, body: {} }),
+    state.onFetch
+  )
+
+  t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})

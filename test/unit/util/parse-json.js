@@ -25,3 +25,17 @@ test('returns undefined for text that is not JSON', t => {
 test('.strict throws for text that is not JSON, so got reports a parse failure', t => {
   t.throws(() => parseJson.strict('<html></html>'), { instanceOf: SyntaxError })
 })
+
+test('.isJsonContent recognises a JSON media type', t => {
+  t.true(
+    parseJson.isJsonContent({
+      'content-type': 'application/json; charset=utf-8'
+    })
+  )
+  t.true(
+    parseJson.isJsonContent({ 'content-type': 'application/activity+json' })
+  )
+  t.false(parseJson.isJsonContent({ 'content-type': 'text/html' }))
+  t.false(parseJson.isJsonContent({}))
+  t.false(parseJson.isJsonContent(undefined))
+})

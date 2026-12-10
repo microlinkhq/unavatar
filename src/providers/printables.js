@@ -30,12 +30,12 @@ const getAvatar = ({ body, handle, NOT_FOUND }) => {
   return `${MEDIA_URL}/${path.replace(/^\//, '')}`
 }
 
-const getApiUrl = input => (normalizeHandle(input) ? API_URL : undefined)
+const getAvatarUrl = input => (normalizeHandle(input) ? API_URL : undefined)
 
 const factory = ({ createApiProvider, NOT_FOUND }) =>
   createApiProvider({
     name: 'printables',
-    url: getApiUrl,
+    url: getAvatarUrl,
     resolve: async ({ input, providerUrl, request }) => {
       const handle = normalizeHandle(input)
       const { body, statusCode } = await request(providerUrl, {
@@ -44,6 +44,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) =>
         headers: { origin: 'https://www.printables.com' }
       })
 
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
       if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
       return getAvatar({ body, handle, NOT_FOUND })

@@ -35,6 +35,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) =>
         responseType: 'text'
       })
 
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
       if (statusCode >= httpStatus.BAD_REQUEST) return undefined
       // Unknown users respond with an empty body, which is not valid JSON.
       if (!body) return NOT_FOUND

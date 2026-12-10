@@ -424,3 +424,38 @@ test('apple-music provider escalates an iTunes result with a non-numeric id inst
   t.is(url, 'https://music.apple.com/us/album/discovery')
   t.is(outcomes[0].error.code, 'empty_getter_result')
 })
+
+test('apple-music provider escalates a null iTunes result instead of throwing', async t => {
+  const outcomes = []
+  const provider = createProviderWith({
+    gotStub: async () => ({ results: [null] }),
+    onFetch: async ({ attempt }) => {
+      const outcome = await captureAttempt({ attempt })
+      outcomes.push(outcome)
+      return outcome.value
+    }
+  })
+
+  t.is(
+    await provider('album:discovery'),
+    'https://music.apple.com/us/album/discovery'
+  )
+  t.is(outcomes[0].error.code, 'empty_getter_result')
+})
+
+test('apple-music provider reports a 404 or 410 iTunes search as not found', async t => {
+  for (const statusCode of [404, 410]) {
+    const outcomes = []
+    const provider = createProviderWith({
+      gotStub: async () => ({ statusCode, body: {} }),
+      onFetch: async ({ attempt }) => {
+        const outcome = await captureAttempt({ attempt })
+        outcomes.push(outcome)
+        return outcome.value
+      }
+    })
+
+    await provider('album:discovery')
+    t.is(outcomes[0].value, NOT_FOUND)
+  }
+})

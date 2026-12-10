@@ -172,3 +172,19 @@ test('printables escalates a 5xx instead of reporting not found', async t => {
   t.is(await printables('prusa'), undefined)
   t.is(outcome.error.code, 'empty_getter_result')
 })
+
+for (const statusCode of [404, 410]) {
+  test(`printables reports a ${statusCode} as not found`, async t => {
+    let outcome
+    const printables = createPrintables(
+      async () => ({ statusCode, body: {} }),
+      async ({ attempt }) => {
+        outcome = await captureAttempt({ attempt })
+        return outcome.value
+      }
+    )
+
+    t.is(await printables('prusa'), undefined)
+    t.is(outcome.value, NOT_FOUND)
+  })
+}

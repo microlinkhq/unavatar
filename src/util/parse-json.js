@@ -10,5 +10,11 @@ const parseJson = text => {
   } catch {}
 }
 
+const JSON_MEDIA_TYPE = /\bjson\b/i
+
+const isJsonContent = headers =>
+  JSON_MEDIA_TYPE.test(headers?.['content-type'] ?? '')
+
 module.exports = parseJson
 module.exports.strict = parseJsonStrict
+module.exports.isJsonContent = isJsonContent

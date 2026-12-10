@@ -44,7 +44,12 @@ const factory = ({ createApiProvider, NOT_FOUND }) =>
     url: getLookupUrl,
     resolve: async ({ providerUrl, request }) => {
       const response = await request(providerUrl)
-      if (isMissingHandle(response)) return NOT_FOUND
+      if (
+        isMissingHandle(response) ||
+        httpStatus.isMissing(response.statusCode)
+      ) {
+        return NOT_FOUND
+      }
       if (response.statusCode >= httpStatus.BAD_REQUEST) return undefined
       return getAvatar({ body: response.body, NOT_FOUND })
     }

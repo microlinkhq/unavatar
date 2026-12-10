@@ -60,16 +60,15 @@ const createFediverseProvider =
           return getAvatarUrl(parsed)
         },
         resolve: async ({ providerUrl, request }) => {
-          const { statusCode, body } = await request(providerUrl, {
+          const { statusCode, body, headers } = await request(providerUrl, {
             responseType: 'text'
           })
           if (httpStatus.isMissing(statusCode)) return NOT_FOUND
           if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
           const json = parseJson(body)
-          return json === undefined
-            ? NOT_FOUND
-            : getAvatar({ body: json, NOT_FOUND })
+          if (json !== undefined) return getAvatar({ body: json, NOT_FOUND })
+          return parseJson.isJsonContent(headers) ? undefined : NOT_FOUND
         }
       })
 

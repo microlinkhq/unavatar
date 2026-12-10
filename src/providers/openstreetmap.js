@@ -4,7 +4,7 @@ const OPENSTREETMAP_API_URL = 'https://api.openstreetmap.org/api/0.6/user'
 
 const OPENSTREETMAP_USER_ID_REGEX = /^\d+$/
 
-const getApiUrl = userId => `${OPENSTREETMAP_API_URL}/${userId}.json`
+const getAvatarUrl = userId => `${OPENSTREETMAP_API_URL}/${userId}.json`
 
 const getAvatar = ({ body, NOT_FOUND }) => {
   const user = body?.user
@@ -22,7 +22,7 @@ module.exports = ({ createHtmlProvider, createApiProvider, NOT_FOUND }) => {
 
   const fromUserId = createApiProvider({
     name: 'openstreetmap',
-    url: getApiUrl,
+    url: getAvatarUrl,
     getter: ({ body }) => getAvatar({ body, NOT_FOUND })
   })
 
@@ -34,5 +34,5 @@ module.exports = ({ createHtmlProvider, createApiProvider, NOT_FOUND }) => {
 }
 
 module.exports.OPENSTREETMAP_USER_ID_REGEX = OPENSTREETMAP_USER_ID_REGEX
-module.exports.getApiUrl = getApiUrl
+module.exports.getAvatarUrl = getAvatarUrl
 module.exports.getAvatar = getAvatar

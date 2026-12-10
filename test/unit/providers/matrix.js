@@ -534,3 +534,39 @@ test('reads a well-known that is gone as no delegation, so a missing user stays 
   )
   t.is(state.outcome.value, NOT_FOUND)
 })
+
+test('leaves a truncated JSON well-known open to a proxy retry instead of assuming no delegation', async t => {
+  const got = async url =>
+    url.endsWith('/.well-known/matrix/client')
+      ? {
+          statusCode: 200,
+          headers: { 'content-type': 'application/json' },
+          body: '{"m.homeserver":'
+        }
+      : { statusCode: 404, headers: {}, body: '{"errcode":"M_NOT_FOUND"}' }
+  const state = captureOutcome()
+
+  t.is(
+    await createMatrix(got, undefined, state.onFetch)('@user:example.org'),
+    undefined
+  )
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('leaves a truncated JSON profile open to a proxy retry instead of calling it not found', async t => {
+  const got = async url =>
+    url.endsWith('/.well-known/matrix/client')
+      ? { statusCode: 404, headers: {}, body: '' }
+      : {
+          statusCode: 200,
+          headers: { 'content-type': 'application/json' },
+          body: '{"avatar_url":'
+        }
+  const state = captureOutcome()
+
+  t.is(
+    await createMatrix(got, undefined, state.onFetch)('@user:example.org'),
+    undefined
+  )
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

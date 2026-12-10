@@ -33,7 +33,7 @@ const getRepoUsername = objects => {
   return gitlabFallback
 }
 
-const getSearchUrl = input =>
+const getAvatarUrl = input =>
   `${NPM_REGISTRY_URL}/-/v1/search?${stringify({
     text: `maintainer:${stripAtPrefix(input)}`,
     size: 5
@@ -47,6 +47,7 @@ const isOk = statusCode => statusCode < httpStatus.BAD_REQUEST
 const factory = ({ constants, createApiProvider, NOT_FOUND }) => {
   const getGitLabAvatarUrl = async ({ request, username }) => {
     const { statusCode, body } = await request(getGitLabUserUrl(username))
+    if (httpStatus.isMissing(statusCode)) return NOT_FOUND
     if (!isOk(statusCode) || !Array.isArray(body)) return undefined
     const pic = body[0]?.avatar_url
     return typeof pic === 'string' && pic ? pic : NOT_FOUND
@@ -54,10 +55,11 @@ const factory = ({ constants, createApiProvider, NOT_FOUND }) => {
 
   return createApiProvider({
     name: 'npm',
-    url: getSearchUrl,
+    url: getAvatarUrl,
     resolve: async ({ input, providerUrl, request }) => {
       const username = stripAtPrefix(input)
       const { statusCode, body } = await request(providerUrl)
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
       if (!isOk(statusCode) || !Array.isArray(body?.objects)) return undefined
 
       const objects = body.objects.filter(

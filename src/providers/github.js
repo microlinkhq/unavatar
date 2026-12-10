@@ -51,10 +51,13 @@ const getUserUrl = login =>
 
 const isOk = statusCode => statusCode < httpStatus.BAD_REQUEST
 
+const MISSING_PROFILE = null
+
 const createGetUser = githubSearchCache =>
   memoize(
     async (login, request) => {
       const { statusCode, body } = await request(getUserUrl(login))
+      if (httpStatus.isMissing(statusCode)) return MISSING_PROFILE
       return isOk(statusCode) ? body : undefined
     },
     githubSearchCache,
@@ -139,8 +142,12 @@ const createEmailLookup = ({ request, getCachedUser }) => {
 
   const fetchSearchItems = async (url, options) => {
     const { statusCode, body } = await request(url, options)
+    if (httpStatus.isMissing(statusCode)) return []
     const items = body?.items
-    if (isOk(statusCode) && Array.isArray(items)) return items
+    if (isOk(statusCode) && Array.isArray(items)) {
+      if (body.incomplete_results === true) isConclusive = false
+      return items
+    }
     isConclusive = false
     return []
   }

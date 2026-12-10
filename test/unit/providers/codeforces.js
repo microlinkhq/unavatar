@@ -192,3 +192,13 @@ test('.getAvatar treats a titlePhoto that is not a string as not found', t => {
     NOT_FOUND
   )
 })
+
+for (const statusCode of [404, 410]) {
+  test(`codeforces reports a ${statusCode} as not found`, async t => {
+    const outcome = await attemptOf(
+      async () => ({ statusCode, body: {} }),
+      'tourist'
+    )
+    t.is(outcome.value, NOT_FOUND)
+  })
+}

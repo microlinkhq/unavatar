@@ -400,3 +400,30 @@ test('escalates a registry search that answers without objects instead of report
   t.is(await npm('dmfay'), undefined)
   t.is(state.outcome.error.code, 'empty_getter_result')
 })
+
+for (const statusCode of [404, 410]) {
+  test(`reports a ${statusCode} registry search as not found`, async t => {
+    const state = captureOutcome()
+    const npm = createNpmProvider({
+      got: createMockGot([['registry.npmjs.org', { statusCode, body: {} }]]),
+      onFetch: state.onFetch
+    })
+
+    t.is(await npm('dmfay'), undefined)
+    t.is(state.outcome.value, NOT_FOUND)
+  })
+
+  test(`reports a ${statusCode} gitlab user lookup as not found`, async t => {
+    const state = captureOutcome()
+    const npm = createNpmProvider({
+      got: createMockGot([
+        ['registry.npmjs.org', gitlabMaintainer],
+        ['gitlab.com/api/v4', { statusCode, body: {} }]
+      ]),
+      onFetch: state.onFetch
+    })
+
+    t.is(await npm('dmfay'), undefined)
+    t.is(state.outcome.value, NOT_FOUND)
+  })
+}

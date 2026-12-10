@@ -136,3 +136,9 @@ test('dailymotion reports a 403 as blocked, so onFetch can retry through a proxy
 
   t.true(outcome.error.blocked)
 })
+
+test('.getAvatar treats a body that is not an object as empty instead of throwing', t => {
+  for (const body of [true, 1, 'text', null]) {
+    t.is(getAvatar({ body, NOT_FOUND }), undefined)
+  }
+})

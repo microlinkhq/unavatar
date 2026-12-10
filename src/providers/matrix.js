@@ -68,14 +68,19 @@ const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
       return { ...fallback, discoveryError }
     }
 
-    const { statusCode, body } = response
+    const { statusCode, body, headers } = response
     if (httpStatus.isMissing(statusCode)) return fallback
     if (statusCode >= httpStatus.BAD_REQUEST) {
       return { ...fallback, isDiscoveryUncertain: true }
     }
 
+    const discovery = parseJson(body)
+    if (discovery === undefined && parseJson.isJsonContent(headers)) {
+      return { ...fallback, isDiscoveryUncertain: true }
+    }
+
     const homeserverUrl = parseHomeserverUrl(
-      parseJson(body)?.['m.homeserver']?.base_url
+      discovery?.['m.homeserver']?.base_url
     )
     if (!homeserverUrl) return fallback
     if (await isReservedIp(new URL(homeserverUrl).hostname)) return {}
@@ -83,7 +88,7 @@ const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
   }
 
   const getProfileAvatar = async ({ request, homeserverUrl, userId }) => {
-    const { statusCode, body } = await request(
+    const { statusCode, body, headers } = await request(
       getProfileUrl(homeserverUrl, userId),
       { responseType: 'text' }
     )
@@ -91,6 +96,9 @@ const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
     if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
     const profile = parseJson(body)
+    if (profile === undefined && parseJson.isJsonContent(headers)) {
+      return undefined
+    }
     if (typeof profile !== 'object' || profile === null) return NOT_FOUND
     return getMediaUrl(homeserverUrl, profile.avatar_url) ?? NOT_FOUND
   }

@@ -274,3 +274,19 @@ test('mastodon escalates a 5xx instead of reporting not found', async t => {
   t.is(await mastodon('@Gargron@mastodon.social'), undefined)
   t.is(state.outcome.error.code, 'empty_getter_result')
 })
+
+test('mastodon escalates truncated JSON instead of calling the account not found', async t => {
+  const state = captureOutcome()
+  const mastodon = createMastodon(
+    async () => ({
+      statusCode: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: '{"id":'
+    }),
+    async () => false,
+    state.onFetch
+  )
+
+  t.is(await mastodon('@Gargron@mastodon.social'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})

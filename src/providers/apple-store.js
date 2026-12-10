@@ -78,6 +78,7 @@ const getArtworkOrNotFound = ({ result, NOT_FOUND }) =>
 
 const getAppAvatar = async ({ request, id, country, NOT_FOUND }) => {
   const { body, statusCode } = await request(getAppLookupUrl({ id, country }))
+  if (httpStatus.isMissing(statusCode)) return NOT_FOUND
   if (statusCode >= httpStatus.BAD_REQUEST) return undefined
   const results = body?.results
   if (!Array.isArray(results)) return undefined

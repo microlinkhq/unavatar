@@ -10,6 +10,7 @@ const getSearchUrl = query => `${ITUNES_SEARCH_URL}?${query}`
 
 const getSearchResults = async ({ request, query }) => {
   const { body, statusCode } = await request(getSearchUrl(query))
+  if (httpStatus.isMissing(statusCode)) return []
   if (statusCode >= httpStatus.BAD_REQUEST) return undefined
   const results = body?.results
   return Array.isArray(results) ? results : undefined

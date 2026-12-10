@@ -60,7 +60,7 @@ module.exports = ({
         })
         if (!results) return undefined
         if (results.length === 0) return NOT_FOUND
-        const entityId = results[0][idKey]
+        const entityId = results[0]?.[idKey]
         return isNumericId(entityId) ? String(entityId) : undefined
       }
     })

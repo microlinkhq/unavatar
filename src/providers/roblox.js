@@ -17,7 +17,7 @@ const parseInput = input =>
     ? { type: 'id', value: input.slice(USER_ID_PREFIX.length) }
     : { type: 'username', value: input }
 
-const getAvatarUrl = userId =>
+const getThumbnailUrl = userId =>
   `${THUMBNAILS_API_URL}?${stringify({
     userIds: userId,
     size: THUMBNAIL_SIZE,
@@ -44,10 +44,10 @@ const getUserId = ({ body, NOT_FOUND }) => {
   return isUserId(userId) ? userId : undefined
 }
 
-const getFirstUrl = input => {
+const getAvatarUrl = input => {
   const { type, value } = parseInput(input)
   if (type === 'username') return USERS_API_URL
-  return isUserId(value) ? getAvatarUrl(value) : undefined
+  return isUserId(value) ? getThumbnailUrl(value) : undefined
 }
 
 const factory = ({ createApiProvider, NOT_FOUND }) => {
@@ -56,13 +56,14 @@ const factory = ({ createApiProvider, NOT_FOUND }) => {
       method: 'POST',
       json: { usernames: [username], excludeBannedUsers: true }
     })
+    if (httpStatus.isMissing(statusCode)) return NOT_FOUND
     if (statusCode >= httpStatus.BAD_REQUEST) return undefined
     return getUserId({ body, NOT_FOUND })
   }
 
   return createApiProvider({
     name: 'roblox',
-    url: getFirstUrl,
+    url: getAvatarUrl,
     resolve: async ({ input, request }) => {
       const { type, value } = parseInput(input)
 
@@ -70,7 +71,8 @@ const factory = ({ createApiProvider, NOT_FOUND }) => {
         type === 'id' ? value : await lookupUserId({ request, username: value })
       if (userId === NOT_FOUND || userId === undefined) return userId
 
-      const { body, statusCode } = await request(getAvatarUrl(userId))
+      const { body, statusCode } = await request(getThumbnailUrl(userId))
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
       if (statusCode >= httpStatus.BAD_REQUEST) return undefined
 
       return getAvatar({ body, NOT_FOUND })
@@ -79,7 +81,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) => {
 }
 
 factory.parseInput = parseInput
-factory.getAvatarUrl = getAvatarUrl
+factory.getThumbnailUrl = getThumbnailUrl
 factory.getAvatar = getAvatar
 factory.getUserId = getUserId
 

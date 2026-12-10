@@ -11,7 +11,8 @@ const getAvatarUrl = input =>
   `${API_URL}/${encodeURIComponent(input)}?fields=avatar_720_url`
 
 const getAvatar = ({ body, NOT_FOUND }) => {
-  if (!body || !('avatar_720_url' in body)) return undefined
+  if (typeof body !== 'object' || body === null) return undefined
+  if (!('avatar_720_url' in body)) return undefined
   const url = body.avatar_720_url
   return typeof url === 'string' && url && !isPlaceholderAvatar(url)
     ? url

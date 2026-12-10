@@ -136,3 +136,16 @@ test('tieba escalates a 5xx with an empty body instead of reporting not found', 
   t.is(await tieba('Mojang'), undefined)
   t.is(state.outcome.error.code, 'empty_getter_result')
 })
+
+for (const statusCode of [404, 410]) {
+  test(`tieba reports a ${statusCode} as not found`, async t => {
+    const state = onFetchCapturing()
+    const tieba = createTieba(
+      async () => ({ statusCode, body: '' }),
+      state.onFetch
+    )
+
+    t.is(await tieba('Mojang'), undefined)
+    t.is(state.outcome.value, NOT_FOUND)
+  })
+}
