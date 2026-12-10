@@ -159,6 +159,7 @@
   "devDependencies": {
     "@commitlint/cli": "latest",
     "@commitlint/config-conventional": "latest",
+    "acorn": "~8.19.0",
     "ava": "8",
     "c8": "latest",
     "cheerio": "latest",

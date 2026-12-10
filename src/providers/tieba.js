@@ -22,7 +22,10 @@ const getAvatar = body => {
   return portrait ? `${PORTRAIT_URL}/${portrait}` : undefined
 }
 
-const isBlocked = ({ body }) => Boolean(body) && parseJson(body) === undefined
+const isBlocked = ({ body, statusCode }) =>
+  !httpStatus.isMissing(statusCode) &&
+  Boolean(body) &&
+  parseJson(body) === undefined
 
 const factory = ({ createApiProvider, NOT_FOUND }) =>
   createApiProvider({

@@ -5,7 +5,8 @@ const { default: test } = require('ava')
 
 const {
   captureAttempt,
-  createApiProviderCtx
+  createApiProviderCtx,
+  NOT_FOUND
 } = require('../helpers/create-api-provider')
 const appleStore = require('../../../src/providers/apple-store')
 
@@ -79,4 +80,31 @@ test('concurrent searches on the same tier still share one request', async t => 
 
   t.deepEqual(results, [ARTWORK_URL, ARTWORK_URL])
   t.is(got.calls.length, 1)
+})
+
+test('a missing search is not found for that lookup but never cached', async t => {
+  const responses = [
+    { statusCode: 404, body: {} },
+    {
+      statusCode: 200,
+      body: { results: [{ trackName: 'Notion', artworkUrl512: ARTWORK_URL }] }
+    }
+  ]
+  const outcomes = []
+  const onFetch = async ({ attempt }) => {
+    const outcome = await captureAttempt({ attempt })
+    outcomes.push(outcome)
+    return outcome.value
+  }
+  const provider = appleStore(
+    createApiProviderCtx({
+      got: async () => responses.shift(),
+      onFetch,
+      itunesSearchCache: new Keyv()
+    })
+  )
+
+  t.is(await provider('name:Notion', {}), undefined)
+  t.is(outcomes[0].value, NOT_FOUND)
+  t.is(await provider('name:Notion', {}), ARTWORK_URL)
 })

@@ -149,3 +149,20 @@ for (const statusCode of [404, 410]) {
     t.is(state.outcome.value, NOT_FOUND)
   })
 }
+
+test('tieba reports a 404 with a plain-text body as not found, not as a block', async t => {
+  const state = onFetchCapturing()
+  const tieba = createTieba(
+    async () => ({ statusCode: 404, body: 'Not Found' }),
+    state.onFetch
+  )
+
+  t.is(await tieba('Mojang'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('.isBlocked still reads a non-JSON 200 as a block', t => {
+  t.true(isBlocked({ statusCode: 200, body: '<html>verify</html>' }))
+  t.false(isBlocked({ statusCode: 404, body: 'Not Found' }))
+  t.false(isBlocked({ statusCode: 410, body: 'Gone' }))
+})

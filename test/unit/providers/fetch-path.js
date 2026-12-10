@@ -2,6 +2,7 @@
 
 const { readdirSync, readFileSync } = require('fs')
 const { default: test } = require('ava')
+const acorn = require('acorn')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '../../..')
@@ -127,11 +128,23 @@ const providerSources = readdirSync(PROVIDERS_DIR)
     source: readFileSync(path.join(PROVIDERS_DIR, file), 'utf8')
   }))
 
-const STRING_OR_COMMENT =
-  /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
+const commentRanges = source => {
+  const ranges = []
+  Array.from(
+    acorn.tokenizer(source, {
+      ecmaVersion: 'latest',
+      allowHashBang: true,
+      onComment: (isBlock, text, start, end) => ranges.push([start, end])
+    })
+  )
+  return ranges
+}
 
 const withoutComments = source =>
-  source.replace(STRING_OR_COMMENT, (match, string) => string ?? '')
+  commentRanges(source).reduceRight(
+    (text, [start, end]) => text.slice(0, start) + text.slice(end),
+    source
+  )
 
 const fetchesOnItsOwn = source =>
   OWN_FETCH_CLIENTS.some(pattern => pattern.test(withoutComments(source)))
@@ -212,6 +225,11 @@ test('the guard recognises every way a provider can fetch on its own', t => {
   t.true(
     fetchesOnItsOwn(
       "const url = 'https://api.example.com'; module.exports = () => fetch(url)"
+    )
+  )
+  t.true(
+    fetchesOnItsOwn(
+      'module.exports = input => /https?:\\/\\//.test(input) ? fetch(input) : undefined'
     )
   )
 })
