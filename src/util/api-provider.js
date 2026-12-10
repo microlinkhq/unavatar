@@ -43,12 +43,19 @@ const swallowProviderMiss = error => {
   throw error
 }
 
-const JSON_DOCUMENT_START = /^\s*[{[]/
+const isJson = text => {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
 
 const isChallengePage = ({ statusCode, headers, body }) =>
   typeof body === 'string' &&
   body !== '' &&
-  !JSON_DOCUMENT_START.test(body) &&
+  !isJson(body) &&
   isAntibot({ statusCode, headers, body }).detected
 
 const toTierGotOpts = ({ timeout, agent } = {}) => ({

@@ -668,3 +668,23 @@ test('a username that looks like an antibot vendor is never read as a challenge'
 
   t.is((await provider('funcaptcha', context)).value, NOT_FOUND)
 })
+
+test('a challenge page that starts like JSON is still reported as blocked', async t => {
+  const { onFetch } = captureAttempt()
+  const { provider } = createResolveProvider({
+    responses: [
+      {
+        statusCode: 200,
+        headers: { 'cf-mitigated': 'challenge' },
+        body: '[challenge] <html></html>'
+      }
+    ],
+    resolve: async ({ providerUrl, request }) => {
+      await request(providerUrl, { responseType: 'text' })
+      return NOT_FOUND
+    },
+    onFetch
+  })
+
+  t.true((await provider('kikobeats', context)).error.blocked)
+})

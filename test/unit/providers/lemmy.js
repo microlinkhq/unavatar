@@ -244,3 +244,28 @@ test('reports a 410 Gone account as not found', async t => {
   await createLemmy(got, async () => false, onFetch)('@someone@example.com')
   t.is(state.outcome.value, NOT_FOUND)
 })
+
+test('a user whose posts mention an antibot vendor still resolves', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      person_view: {
+        person: { avatar: 'https://lemmy.example/pictrs/image/alice.png' }
+      },
+      comments: [
+        {
+          comment: {
+            content:
+              'The challenge loads from captcha-delivery.com, Protected by Reblaze'
+          }
+        }
+      ]
+    })
+  })
+
+  t.is(
+    await createLemmy(got)('@alice@lemmy.example'),
+    'https://lemmy.example/pictrs/image/alice.png'
+  )
+})

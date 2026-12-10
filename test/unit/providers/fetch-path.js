@@ -9,7 +9,11 @@ const PROVIDERS_DIR = path.resolve(__dirname, '../../../src/providers')
 const OWN_FETCH_CLIENTS = [
   /\bgot\b/,
   /\breachableUrl\b/,
-  /require\('microlink\.io'\)/
+  /util\/reachable-url/,
+  /require\('microlink\.io'\)/,
+  /\bfetch\s*\(/,
+  /require\('(node:)?https?'\)/,
+  /require\('undici'\)/
 ]
 
 const ALLOWED_OWN_FETCH = new Map([
@@ -19,7 +23,7 @@ const ALLOWED_OWN_FETCH = new Map([
   ],
   [
     'duckduckgo',
-    'It only probes whether the public icon URL is reachable and returns that URL either way, so a block costs nothing and a proxy retry could not change the answer.'
+    'It only probes whether the public icon URL, or its www variant, is reachable and returns one of them either way, so a block never loses an avatar.'
   ],
   [
     'microlink',
