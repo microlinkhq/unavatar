@@ -2,13 +2,32 @@
 
 const { default: test } = require('ava')
 
-const { getAvatar, getAvatarUrl } = require('../../../src/providers/duolingo')
+const {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND
+} = require('../helpers/create-api-provider')
+const factory = require('../../../src/providers/duolingo')
 
-const createDuolingo = got =>
-  require('../../../src/providers/duolingo')({ got })
+const { getAvatar, getAvatarUrl } = factory
+
+const createDuolingo = (got, onFetch) =>
+  factory(createApiProviderCtx({ got, onFetch }))
+
+const attemptOf = async (got, input) => {
+  let outcome
+  const duolingo = createDuolingo(got, async ({ attempt }) => {
+    outcome = await captureAttempt({ attempt })
+    return outcome.value
+  })
+  await duolingo(input)
+  return outcome
+}
 
 const renderedPicture =
   '//d3gq3s1iyyx31w.cloudfront.net/static/render/bg/BackgroundColor-15/Body-1/Nose%20Piercing-0/SkinTone-2'
+
+const defaultPicture = '//simg-ssl.duolingo.com/avatar/default_2'
 
 test('.getAvatarUrl builds the users API URL with an encoded username', t => {
   t.is(
@@ -23,7 +42,7 @@ test('.getAvatarUrl builds the users API URL with an encoded username', t => {
 
 test('.getAvatar resolves a protocol-relative picture at the largest size', t => {
   t.is(
-    getAvatar({ users: [{ picture: renderedPicture }] }),
+    getAvatar({ body: { users: [{ picture: renderedPicture }] }, NOT_FOUND }),
     'https://d3gq3s1iyyx31w.cloudfront.net/static/render/bg/BackgroundColor-15/Body-1/Nose%20Piercing-0/SkinTone-2/xxlarge'
   )
 })
@@ -31,34 +50,42 @@ test('.getAvatar resolves a protocol-relative picture at the largest size', t =>
 test('.getAvatar keeps an absolute picture URL and a trailing slash', t => {
   t.is(
     getAvatar({
-      users: [
-        { picture: 'https://simg-ssl.duolingo.com/ssr-avatars/1/SSR-abc/' }
-      ]
+      body: {
+        users: [
+          { picture: 'https://simg-ssl.duolingo.com/ssr-avatars/1/SSR-abc/' }
+        ]
+      },
+      NOT_FOUND
     }),
     'https://simg-ssl.duolingo.com/ssr-avatars/1/SSR-abc/xxlarge'
   )
 })
 
-test('.getAvatar treats the default avatar placeholder as a miss', t => {
+test('.getAvatar treats the default avatar placeholder as not found', t => {
   t.is(
-    getAvatar({
-      users: [{ picture: '//simg-ssl.duolingo.com/avatar/default_2' }]
-    }),
-    undefined
+    getAvatar({ body: { users: [{ picture: defaultPicture }] }, NOT_FOUND }),
+    NOT_FOUND
   )
   t.is(
     getAvatar({
-      users: [{ picture: '//simg-ssl.duolingo.com/avatar/default_1' }]
+      body: {
+        users: [{ picture: '//simg-ssl.duolingo.com/avatar/default_1' }]
+      },
+      NOT_FOUND
     }),
-    undefined
+    NOT_FOUND
   )
 })
 
-test('.getAvatar treats a missing user or empty picture as a miss', t => {
-  t.is(getAvatar({ users: [] }), undefined)
-  t.is(getAvatar({}), undefined)
-  t.is(getAvatar({ users: [{ picture: '' }] }), undefined)
-  t.is(getAvatar({ users: [{}] }), undefined)
+test('.getAvatar treats a missing user or empty picture as not found', t => {
+  t.is(getAvatar({ body: { users: [] }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: { users: [{ picture: '' }] }, NOT_FOUND }), NOT_FOUND)
+  t.is(getAvatar({ body: { users: [{}] }, NOT_FOUND }), NOT_FOUND)
+})
+
+test('.getAvatar treats a body without users as empty', t => {
+  t.is(getAvatar({ body: {}, NOT_FOUND }), undefined)
+  t.is(getAvatar({ body: undefined, NOT_FOUND }), undefined)
 })
 
 test('duolingo resolves the avatar from the users API', async t => {
@@ -91,7 +118,7 @@ test('duolingo returns undefined when the user does not exist', async t => {
 test('duolingo returns undefined when the user has the default avatar', async t => {
   const duolingo = createDuolingo(async () => ({
     statusCode: 200,
-    body: { users: [{ picture: '//simg-ssl.duolingo.com/avatar/default_2' }] }
+    body: { users: [{ picture: defaultPicture }] }
   }))
 
   t.is(await duolingo('kikobeats'), undefined)
@@ -104,4 +131,37 @@ test('duolingo returns undefined on an HTTP error', async t => {
   }))
 
   t.is(await duolingo('luis'), undefined)
+})
+
+test('duolingo reports a missing user or default avatar as not found, so it is not retried through a proxy', async t => {
+  t.is(
+    (
+      await attemptOf(
+        async () => ({ statusCode: 200, body: { users: [] } }),
+        'zzqqxx_not_a_user_9871234'
+      )
+    ).value,
+    NOT_FOUND
+  )
+  t.is(
+    (
+      await attemptOf(
+        async () => ({
+          statusCode: 200,
+          body: { users: [{ picture: defaultPicture }] }
+        }),
+        'kikobeats'
+      )
+    ).value,
+    NOT_FOUND
+  )
+})
+
+test('duolingo reports a 429 as blocked, so onFetch can retry through a proxy', async t => {
+  const outcome = await attemptOf(
+    async () => ({ statusCode: 429, body: undefined }),
+    'luis'
+  )
+
+  t.true(outcome.error.blocked)
 })

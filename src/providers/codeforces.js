@@ -1,10 +1,14 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
+
 const API_URL = 'https://codeforces.com/api/user.info'
 
 const HANDLES_SEPARATOR = ';'
 
 const DEFAULT_PHOTO_RE = /\/no-(title|avatar)\.jpg$/
+
+const HANDLE_NOT_FOUND_RE = /not found/i
 
 const USERPIC_ORIGIN = 'https://userpic.codeforces.org/'
 
@@ -17,26 +21,36 @@ const toUserpicMirror = url =>
 
 const getAvatarUrl = input => `${API_URL}?handles=${encodeURIComponent(input)}`
 
-const getAvatar = body => {
-  const pic = body?.result?.[0]?.titlePhoto
-  if (typeof pic !== 'string' || !pic) return undefined
-  if (DEFAULT_PHOTO_RE.test(pic)) return undefined
+const getLookupUrl = input =>
+  input.includes(HANDLES_SEPARATOR) ? undefined : getAvatarUrl(input)
+
+const isMissingHandle = ({ body, statusCode }) =>
+  statusCode === httpStatus.BAD_REQUEST &&
+  HANDLE_NOT_FOUND_RE.test(body?.comment ?? '')
+
+const getAvatar = ({ body, NOT_FOUND }) => {
+  const user = body?.result?.[0]
+  if (!user) return undefined
+  const pic = user.titlePhoto
+  if (typeof pic !== 'string' || !pic || DEFAULT_PHOTO_RE.test(pic)) {
+    return NOT_FOUND
+  }
   return toUserpicMirror(pic)
 }
 
-module.exports = ({ got }) =>
-  async function codeforces (input) {
-    if (input.includes(HANDLES_SEPARATOR)) return
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'codeforces',
+    url: getLookupUrl,
+    resolve: async ({ providerUrl, request }) => {
+      const response = await request(providerUrl)
+      if (isMissingHandle(response)) return NOT_FOUND
+      if (response.statusCode >= httpStatus.BAD_REQUEST) return undefined
+      return getAvatar({ body: response.body, NOT_FOUND })
+    }
+  })
 
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    if (statusCode >= 400) return
-
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

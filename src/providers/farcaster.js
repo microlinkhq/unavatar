@@ -1,29 +1,40 @@
 'use strict'
 
+const httpStatus = require('../util/http-status')
+
 const API_URL = 'https://api.warpcast.com/v2/user-by-username'
+
+const MISSING_STATUS_CODES = new Set([
+  httpStatus.BAD_REQUEST,
+  httpStatus.NOT_FOUND
+])
 
 const parseInput = input => input.trim().replace(/^@/, '').toLowerCase()
 
 const getAvatarUrl = input =>
   `${API_URL}?username=${encodeURIComponent(parseInput(input))}`
 
-const getAvatar = body => {
-  const pic = body?.result?.user?.pfp?.url
-  return typeof pic === 'string' && pic ? pic : undefined
+const getAvatar = ({ body, NOT_FOUND }) => {
+  const user = body?.result?.user
+  if (!user) return undefined
+  const pic = user.pfp?.url
+  return typeof pic === 'string' && pic ? pic : NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function farcaster (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'farcaster',
+    url: getAvatarUrl,
+    resolve: async ({ providerUrl, request }) => {
+      const { body, statusCode } = await request(providerUrl)
+      if (MISSING_STATUS_CODES.has(statusCode)) return NOT_FOUND
+      if (statusCode >= httpStatus.BAD_REQUEST) return undefined
+      return getAvatar({ body, NOT_FOUND })
+    }
+  })
 
-    if (statusCode >= 400) return
+factory.parseInput = parseInput
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.parseInput = parseInput
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory

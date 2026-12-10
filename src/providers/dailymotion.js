@@ -10,24 +10,22 @@ const isPlaceholderAvatar = url =>
 const getAvatarUrl = input =>
   `${API_URL}/${encodeURIComponent(input)}?fields=avatar_720_url`
 
-const getAvatar = body => {
-  const url = body?.avatar_720_url
+const getAvatar = ({ body, NOT_FOUND }) => {
+  if (!body || !('avatar_720_url' in body)) return undefined
+  const url = body.avatar_720_url
   return typeof url === 'string' && url && !isPlaceholderAvatar(url)
     ? url
-    : undefined
+    : NOT_FOUND
 }
 
-module.exports = ({ got }) =>
-  async function dailymotion (input) {
-    const { body, statusCode } = await got(getAvatarUrl(input), {
-      responseType: 'json',
-      throwHttpErrors: false
-    })
+const factory = ({ createApiProvider, NOT_FOUND }) =>
+  createApiProvider({
+    name: 'dailymotion',
+    url: getAvatarUrl,
+    getter: ({ body }) => getAvatar({ body, NOT_FOUND })
+  })
 
-    if (statusCode >= 400) return
+factory.getAvatarUrl = getAvatarUrl
+factory.getAvatar = getAvatar
 
-    return getAvatar(body)
-  }
-
-module.exports.getAvatarUrl = getAvatarUrl
-module.exports.getAvatar = getAvatar
+module.exports = factory
