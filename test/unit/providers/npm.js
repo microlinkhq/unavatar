@@ -376,12 +376,24 @@ test('reports a gitlab avatar_url that is not a string as not found', async t =>
   t.is(state.outcome.value, NOT_FOUND)
 })
 
-test('escalates a registry search that answers without objects instead of reporting not found', async t => {
+test('escalates a registry search that answers 5xx instead of reading its body', async t => {
   const state = captureOutcome()
   const npm = createNpmProvider({
     got: createMockGot([
-      ['registry.npmjs.org', { statusCode: 503, body: gitlabMaintainer }]
+      ['registry.npmjs.org', { statusCode: 503, body: gitlabMaintainer }],
+      ['gitlab.com/api/v4', [{ avatar_url: 'https://gitlab.com/a.png' }]]
     ]),
+    onFetch: state.onFetch
+  })
+
+  t.is(await npm('dmfay'), undefined)
+  t.is(state.outcome.error.code, 'empty_getter_result')
+})
+
+test('escalates a registry search that answers without objects instead of reporting not found', async t => {
+  const state = captureOutcome()
+  const npm = createNpmProvider({
+    got: createMockGot([['registry.npmjs.org', { total: 0 }]]),
     onFetch: state.onFetch
   })
 

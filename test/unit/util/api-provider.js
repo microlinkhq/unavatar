@@ -708,3 +708,26 @@ test('per-request options cannot turn retries or thrown HTTP errors back on', as
   t.false(opts.throwHttpErrors)
   t.is(opts.responseType, 'text')
 })
+
+test('a JSON body with a byte-order mark is still JSON, in text and in JSON mode', async t => {
+  const profile = `\uFEFF${JSON.stringify({
+    note: 'We moved off Cloudflare Turnstile and captcha-delivery.com',
+    avatar: AVATAR_URL
+  })}`
+  const { provider, got } = createResolveProvider({
+    responses: [
+      {
+        statusCode: 200,
+        headers: { 'content-type': 'application/json' },
+        body: profile
+      }
+    ],
+    resolve: async ({ providerUrl, request }) => {
+      const { body } = await request(providerUrl, { responseType: 'text' })
+      return body.includes(AVATAR_URL) ? AVATAR_URL : undefined
+    }
+  })
+
+  t.is(await provider('alice'), AVATAR_URL)
+  t.deepEqual(got.firstCall.args[1].parseJson('\uFEFF{"id":1}'), { id: 1 })
+})

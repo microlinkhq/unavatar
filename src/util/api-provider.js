@@ -83,7 +83,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
         mergeGotOpts(
           { timeout: { request: PROXY_TIMEOUT } },
           gotOpts?.(),
-          { responseType: 'json' },
+          { responseType: 'json', parseJson: parseJson.strict },
           requestOpts,
           ESCALATION_CONTRACT,
           toTierGotOpts(tierGotOpts)
