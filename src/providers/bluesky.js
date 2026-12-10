@@ -6,7 +6,8 @@ const API_URL = 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile'
 
 const MISSING_STATUS_CODES = new Set([
   httpStatus.BAD_REQUEST,
-  httpStatus.NOT_FOUND
+  httpStatus.NOT_FOUND,
+  httpStatus.GONE
 ])
 
 const getAvatarUrl = input => `${API_URL}?actor=${encodeURIComponent(input)}`

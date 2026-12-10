@@ -86,7 +86,7 @@ module.exports = ({
     url: ({ inviteCode }) => getInviteApiUrl(inviteCode),
     resolve: async ({ input: { ogImage }, providerUrl, request }) => {
       const { body, statusCode } = await request(providerUrl)
-      if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
       if (statusCode >= httpStatus.BAD_REQUEST) return undefined
       return getGuildAvatar({ body, ogImage, NOT_FOUND })
     }

@@ -150,3 +150,12 @@ test('farcaster escalates a 5xx instead of reporting not found', async t => {
 
   t.is(outcome.error.code, 'empty_getter_result')
 })
+
+test('farcaster reports a 410 Gone as not found, so it is not retried through a proxy', async t => {
+  const outcome = await attemptOf(
+    async () => ({ statusCode: 410, body: {} }),
+    'gone'
+  )
+
+  t.is(outcome.value, NOT_FOUND)
+})

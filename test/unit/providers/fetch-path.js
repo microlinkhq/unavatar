@@ -4,18 +4,90 @@ const { readdirSync, readFileSync } = require('fs')
 const { default: test } = require('ava')
 const path = require('path')
 
-const PROVIDERS_DIR = path.resolve(__dirname, '../../../src/providers')
+const ROOT = path.resolve(__dirname, '../../..')
+const PROVIDERS_DIR = path.join(ROOT, 'src/providers')
+const UTIL_DIR = path.join(ROOT, 'src/util')
+
+const { dependencies } = require(path.join(ROOT, 'package.json'))
+
+const FETCHING_MODULES = [
+  '@kikobeats/got',
+  'bimi-url',
+  'browserless',
+  'got',
+  'html-get',
+  'microlink.io',
+  'puppeteer',
+  'reachable-url'
+]
+
+const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
+  '@adraffy/ens-normalize',
+  '@keyvhq/compress',
+  '@keyvhq/core',
+  '@keyvhq/memoize',
+  '@keyvhq/multi',
+  '@keyvhq/offline',
+  '@keyvhq/redis',
+  '@metascraper/helpers',
+  'api-provider',
+  'cache',
+  'cacheable-lookup',
+  'crawler-agent',
+  'data-uri-regex',
+  'debug-logfmt',
+  'dns-resolver',
+  'error',
+  'first-avatar',
+  'get-og-image',
+  'html-provider',
+  'http-status',
+  'https-tls',
+  'index',
+  'ipaddr.js',
+  'is-absolute-url',
+  'is-antibot',
+  'is-email-like',
+  'is-hash',
+  'is-iterable',
+  'is-reserved-ip',
+  'itunes-search',
+  'keyv',
+  'lodash',
+  'ms',
+  'p-any',
+  'p-timeout',
+  'parse-json',
+  'parse-subdomain',
+  're2',
+  'srcset',
+  'ssrf-lookup',
+  'stable-regex',
+  'stringify',
+  'tangerine',
+  'top-crawler-agents',
+  'top-user-agents',
+  'ua-hints',
+  'unique-random-array',
+  'url-regex-safe'
+]
+
+const NETWORK_BUILTINS = ['http', 'http2', 'https', 'net', 'tls', 'undici']
+
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const requireOf = names =>
+  new RegExp(
+    `require\\('(?:[^']*/)?(?:${names.map(escapeRegExp).join('|')})'\\)`
+  )
 
 const OWN_FETCH_CLIENTS = [
   /\bgot\b/,
   /\breachableUrl\b/,
-  /util\/reachable-url/,
-  /require\('microlink\.io'\)/,
   /\bfetch\s*\(/,
-  /require\('(node:)?https?'\)/,
-  /require\('undici'\)/,
   /globalThis\.fetch/,
-  /require\('(node:)?http2'\)/
+  requireOf(FETCHING_MODULES),
+  new RegExp(`require\\('(?:node:)?(?:${NETWORK_BUILTINS.join('|')})'\\)`)
 ]
 
 const ALLOWED_OWN_FETCH = new Map([
@@ -82,7 +154,14 @@ test('the guard recognises every way a provider can fetch on its own', t => {
     "const https = require('node:https')",
     "const http = require('http')",
     "const http2 = require('node:http2')",
-    "const { request } = require('undici')"
+    "const { request } = require('undici')",
+    "const getHTML = require('html-get')",
+    "const getHTML = require('../util/html-get')",
+    "const createBrowser = require('../util/browserless')",
+    "const puppeteer = require('puppeteer')",
+    "const reachableUrl = require('reachable-url')",
+    "const net = require('node:net')",
+    "const tls = require('tls')"
   ]
 
   for (const snippet of snippets) {
@@ -93,4 +172,46 @@ test('the guard recognises every way a provider can fetch on its own', t => {
       "module.exports = ({ createApiProvider }) => createApiProvider({ name: 'x' })"
     )
   )
+})
+
+const utilModules = readdirSync(UTIL_DIR)
+  .filter(file => file.endsWith('.js'))
+  .map(file => path.basename(file, '.js'))
+
+test('every dependency and util module is classified, so a new fetch client cannot slip past the guard', t => {
+  const classified = new Set([
+    ...FETCHING_MODULES,
+    ...MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER
+  ])
+  const unclassified = [...Object.keys(dependencies), ...utilModules].filter(
+    name => !classified.has(name)
+  )
+
+  t.deepEqual(
+    unclassified,
+    [],
+    `Add each one to FETCHING_MODULES if it can make a request, or to MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER if it cannot: ${unclassified.join(
+      ', '
+    )}`
+  )
+})
+
+test('every classified module still exists, so the lists cannot go stale', t => {
+  const existing = new Set([...Object.keys(dependencies), ...utilModules])
+  const stale = [
+    ...FETCHING_MODULES,
+    ...MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER
+  ].filter(name => !existing.has(name))
+
+  t.deepEqual(stale, [])
+})
+
+test('the guard catches a provider that requires any fetching module, directly or through a util', t => {
+  for (const name of FETCHING_MODULES) {
+    t.true(fetchesOnItsOwn(`const client = require('${name}')`), name)
+    t.true(fetchesOnItsOwn(`const client = require('../util/${name}')`), name)
+  }
+  for (const name of MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER) {
+    t.false(fetchesOnItsOwn(`const helper = require('${name}')`), name)
+  }
 })

@@ -123,3 +123,12 @@ for (const statusCode of [403, 429]) {
     t.true(outcome.error.blocked)
   })
 }
+
+test('bluesky reports a 410 Gone as not found, so it is not retried through a proxy', async t => {
+  const outcome = await attemptOf(
+    async () => ({ statusCode: 410, body: {} }),
+    'gone.bsky.social'
+  )
+
+  t.is(outcome.value, NOT_FOUND)
+})

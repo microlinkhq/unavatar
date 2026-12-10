@@ -92,6 +92,7 @@ test('bitbucket returns undefined when the workspace is missing', async t => {
 
 for (const [title, response] of [
   ['a missing workspace', { statusCode: 404, body: '', headers: {} }],
+  ['a workspace that is gone', { statusCode: 410, body: '', headers: {} }],
   [
     'a workspace using the default avatar',
     { statusCode: 302, body: '', headers: { location: DEFAULT_AVATAR_URL } }

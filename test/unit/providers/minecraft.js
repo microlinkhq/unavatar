@@ -125,7 +125,8 @@ test('minecraft returns undefined when the profile has no id', async t => {
 
 for (const [statusCode, body] of [
   [404, { errorMessage: "Couldn't find any profile with name missing" }],
-  [400, { error: 'CONSTRAINT_VIOLATION' }]
+  [400, { error: 'CONSTRAINT_VIOLATION' }],
+  [410, {}]
 ]) {
   test(`minecraft reports a ${statusCode} profile lookup as not found, so it is not retried through a proxy`, async t => {
     let outcome

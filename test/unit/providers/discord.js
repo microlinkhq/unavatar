@@ -199,6 +199,7 @@ test('provider falls back to the og:image guild id when the API omits it', async
 
 for (const [title, response] of [
   ['an unknown invite', { statusCode: 404, body: { code: 10006 } }],
+  ['an invite that is gone', { statusCode: 410, body: {} }],
   [
     'a guild without icon',
     { statusCode: 200, body: { guild: { id: '1', icon: null } } }

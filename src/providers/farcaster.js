@@ -6,7 +6,8 @@ const API_URL = 'https://api.warpcast.com/v2/user-by-username'
 
 const MISSING_STATUS_CODES = new Set([
   httpStatus.BAD_REQUEST,
-  httpStatus.NOT_FOUND
+  httpStatus.NOT_FOUND,
+  httpStatus.GONE
 ])
 
 const parseInput = input => input.trim().replace(/^@/, '').toLowerCase()

@@ -173,3 +173,17 @@ test('wattpad reports a Cloudflare 403 challenge as blocked, so onFetch can retr
   t.is(await provider('missing'), undefined)
   t.true(outcome.error.blocked)
 })
+
+test('wattpad reports a 410 Gone as not found, so it is not retried through a proxy', async t => {
+  let outcome
+  const provider = createWattpad(
+    async () => ({ statusCode: 410, body: {} }),
+    async ({ attempt }) => {
+      outcome = await captureAttempt({ attempt })
+      return outcome.value
+    }
+  )
+
+  t.is(await provider('deleted'), undefined)
+  t.is(outcome.value, NOT_FOUND)
+})

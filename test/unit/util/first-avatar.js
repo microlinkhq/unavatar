@@ -32,6 +32,7 @@ const resolveWith = async responses => {
 const avatar = { statusCode: 200, body: { id: 1, avatar: AVATAR_URL } }
 const noAvatar = { statusCode: 200, body: { id: 1 } }
 const missing = { statusCode: 404, body: {} }
+const gone = { statusCode: 410, body: {} }
 const unavailable = { statusCode: 503, body: {} }
 const unexpected = { statusCode: 200, body: {} }
 
@@ -58,12 +59,16 @@ test('falls back to the next lookup when the first has no avatar', async t => {
 })
 
 test('is a definitive miss only when every lookup is a definitive miss', async t => {
-  const { result } = await resolveWith({
-    [USER_URL]: missing,
-    [ORG_URL]: noAvatar
-  })
-
-  t.is(result, NOT_FOUND)
+  for (const [first, second] of [
+    [missing, noAvatar],
+    [gone, missing]
+  ]) {
+    const { result } = await resolveWith({
+      [USER_URL]: first,
+      [ORG_URL]: second
+    })
+    t.is(result, NOT_FOUND)
+  }
 })
 
 test('stays open to a proxy retry when any lookup was inconclusive', async t => {

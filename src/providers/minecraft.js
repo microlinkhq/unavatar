@@ -11,7 +11,8 @@ const UUID_RE =
 
 const MISSING_PROFILE_STATUS_CODES = new Set([
   httpStatus.BAD_REQUEST,
-  httpStatus.NOT_FOUND
+  httpStatus.NOT_FOUND,
+  httpStatus.GONE
 ])
 
 const parseInput = input =>

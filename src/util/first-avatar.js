@@ -4,7 +4,7 @@ const httpStatus = require('./http-status')
 
 const lookupAvatar = async ({ request, url, getAvatar, NOT_FOUND }) => {
   const { statusCode, body } = await request(url)
-  if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
+  if (httpStatus.isMissing(statusCode)) return NOT_FOUND
   if (statusCode >= httpStatus.BAD_REQUEST) return undefined
   return getAvatar(body)
 }

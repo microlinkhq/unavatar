@@ -25,7 +25,7 @@ const factory = ({ createApiProvider, NOT_FOUND }) =>
         followRedirect: false
       })
 
-      if (statusCode === httpStatus.NOT_FOUND) return NOT_FOUND
+      if (httpStatus.isMissing(statusCode)) return NOT_FOUND
 
       return getAvatar({ location: headers?.location, NOT_FOUND })
     }

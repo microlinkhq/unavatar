@@ -503,3 +503,34 @@ test('a host answering plain HTML on every path is not a homeserver, so it is NO
   await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
   t.is(state.outcome.value, NOT_FOUND)
 })
+
+test('reports a profile that is gone as not found', async t => {
+  const got = createGot({
+    'https://matrix.org/.well-known/matrix/client': {
+      statusCode: 404,
+      body: {}
+    },
+    'https://matrix.org/_matrix/client/v3/profile/%40gone%3Amatrix.org/avatar_url':
+      { statusCode: 410, body: {} }
+  })
+  const state = captureOutcome()
+
+  t.is(await createMatrix(got, undefined, state.onFetch)('gone'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('reads a well-known that is gone as no delegation, so a missing user stays not found', async t => {
+  const got = createGot({
+    'https://example.org/.well-known/matrix/client': {
+      statusCode: 410,
+      body: {}
+    }
+  })
+  const state = captureOutcome()
+
+  t.is(
+    await createMatrix(got, undefined, state.onFetch)('@user:example.org'),
+    undefined
+  )
+  t.is(state.outcome.value, NOT_FOUND)
+})

@@ -53,6 +53,7 @@ const getWellKnownUrl = server => `https://${server}${WELL_KNOWN_PATH}`
 
 const DEFINITIVE_PROFILE_MISSES = new Set([
   httpStatus.NOT_FOUND,
+  httpStatus.GONE,
   httpStatus.UNAUTHORIZED
 ])
 
@@ -68,7 +69,7 @@ const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
     }
 
     const { statusCode, body } = response
-    if (statusCode === httpStatus.NOT_FOUND) return fallback
+    if (httpStatus.isMissing(statusCode)) return fallback
     if (statusCode >= httpStatus.BAD_REQUEST) {
       return { ...fallback, isDiscoveryUncertain: true }
     }

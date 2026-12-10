@@ -23,7 +23,7 @@ const getAvatar = ({ body, NOT_FOUND }) => {
 }
 
 const isMissingUser = ({ body, statusCode }) =>
-  statusCode === httpStatus.NOT_FOUND ||
+  httpStatus.isMissing(statusCode) ||
   body?.error_type === MISSING_USER_ERROR_TYPE
 
 const factory = ({ createApiProvider, NOT_FOUND }) =>
