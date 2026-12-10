@@ -265,3 +265,20 @@ for (const input of ['id:284882215', 'name:whatsapp messenger']) {
     t.true(state.outcome.error.blocked)
   })
 }
+
+test('apple-store reports a challenge page on an id lookup as blocked', async t => {
+  const state = captureOutcome()
+  const parseFailure = Object.assign(new Error('Unexpected token <'), {
+    code: 'ERR_BODY_PARSE_FAILURE',
+    response: { statusCode: 200 }
+  })
+  const provider = createAppleStore({
+    got: async () => {
+      throw parseFailure
+    },
+    onFetch: state.onFetch
+  })
+
+  t.is(await provider('id:284882215@es'), undefined)
+  t.true(state.outcome.error.blocked)
+})

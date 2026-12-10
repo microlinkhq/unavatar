@@ -17,7 +17,8 @@ const createGetSearchResults = ({ itunesSearchCache } = {}) => {
   if (!itunesSearchCache) return getSearchResults
 
   return memoize(getSearchResults, itunesSearchCache, {
-    key: ({ query }) => query.trim().toLowerCase()
+    key: ({ query }) => query.trim().toLowerCase(),
+    pendingGroup: ({ request }) => request.tier
   })
 }
 

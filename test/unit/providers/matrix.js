@@ -440,3 +440,14 @@ test('reports a challenged server as blocked through its fallback profile reques
     NEVARRO_PROFILE_URL
   ])
 })
+
+test('rethrows a blocked well-known when the fallback profile finds nothing, so a delegated server still escalates', async t => {
+  const got = createGot({
+    'https://nevarro.space/.well-known/matrix/client': CHALLENGE
+  })
+  const state = captureOutcome()
+
+  await createMatrix(got, undefined, state.onFetch)('@sumner:nevarro.space')
+  t.true(state.outcome.error.blocked)
+  t.is(state.outcome.error.statusCode, 403)
+})

@@ -6,14 +6,17 @@ const sinon = require('sinon')
 const {
   captureAttempt,
   createApiProviderCtx,
-  NOT_FOUND
+  NOT_FOUND,
+  withTextBodies
 } = require('../helpers/create-api-provider')
 const factory = require('../../../src/providers/lemmy')
 
 const { getAvatar, getAvatarUrl, parseInput } = factory
 
 const createLemmy = (got, isReservedIp = async () => false, onFetch) =>
-  factory(createApiProviderCtx({ got, isReservedIp, onFetch }))
+  factory(
+    createApiProviderCtx({ got: withTextBodies(got), isReservedIp, onFetch })
+  )
 
 const captureOutcome = () => {
   const state = {}
@@ -97,7 +100,7 @@ test('lemmy resolves the avatar from the home instance API', async t => {
   t.is(await createLemmy(got)('@ruud@lemmy.world'), avatarUrl)
   t.true(got.calledOnce)
   t.is(got.firstCall.args[0], 'https://lemmy.world/api/v3/user?username=ruud')
-  t.is(got.firstCall.args[1].responseType, 'json')
+  t.is(got.firstCall.args[1].responseType, 'text')
   t.false(got.firstCall.args[1].throwHttpErrors)
 })
 
@@ -194,4 +197,22 @@ test('lemmy checks the instance for SSRF before onFetch runs any tier', async t 
 
   t.is(await lemmy('user@169.254.169.254'), undefined)
   t.false(got.called)
+})
+
+test('reports a host that answers HTML on the API path as not found, so no proxy tier retries it', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    body: '<!doctype html><html><body>Welcome</body></html>'
+  })
+  const state = { outcome: undefined }
+  const onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+
+  t.is(
+    await createLemmy(got, undefined, onFetch)('@someone@example.com'),
+    undefined
+  )
+  t.is(state.outcome.value, NOT_FOUND)
 })

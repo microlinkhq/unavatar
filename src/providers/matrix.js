@@ -62,21 +62,25 @@ const DEFINITIVE_PROFILE_MISSES = new Set([
 ])
 
 const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
-  const getHomeserverUrl = async ({ request, server, wellKnownUrl }) => {
-    const response = await request(wellKnownUrl, {
-      responseType: 'text'
-    }).catch(() => undefined)
+  const discoverHomeserver = async ({ request, server, wellKnownUrl }) => {
+    let response
+    try {
+      response = await request(wellKnownUrl, { responseType: 'text' })
+    } catch (discoveryError) {
+      return { homeserverUrl: `https://${server}`, discoveryError }
+    }
+
     const wellKnown =
-      response?.statusCode < httpStatus.BAD_REQUEST
+      response.statusCode < httpStatus.BAD_REQUEST
         ? parseJson(response.body)
         : undefined
 
     const homeserverUrl = parseHomeserverUrl(
       wellKnown?.['m.homeserver']?.base_url
     )
-    if (!homeserverUrl) return `https://${server}`
-    if (await isReservedIp(new URL(homeserverUrl).hostname)) return
-    return homeserverUrl
+    if (!homeserverUrl) return { homeserverUrl: `https://${server}` }
+    if (await isReservedIp(new URL(homeserverUrl).hostname)) return {}
+    return { homeserverUrl }
   }
 
   const getProfileAvatar = async ({ request, homeserverUrl, userId }) => {
@@ -102,13 +106,16 @@ const factory = ({ createApiProvider, isReservedIp, NOT_FOUND }) => {
     },
     resolve: async ({ input, providerUrl, request }) => {
       const { userId, server } = parseInput(input)
-      const homeserverUrl = await getHomeserverUrl({
+      const { homeserverUrl, discoveryError } = await discoverHomeserver({
         request,
         server,
         wellKnownUrl: providerUrl
       })
       if (!homeserverUrl) return NOT_FOUND
-      return getProfileAvatar({ request, homeserverUrl, userId })
+
+      const avatar = await getProfileAvatar({ request, homeserverUrl, userId })
+      if (discoveryError && typeof avatar !== 'string') throw discoveryError
+      return avatar
     }
   })
 }

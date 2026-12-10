@@ -6,7 +6,8 @@ const sinon = require('sinon')
 const {
   captureAttempt,
   createApiProviderCtx,
-  NOT_FOUND
+  NOT_FOUND,
+  withTextBodies
 } = require('../helpers/create-api-provider')
 const factory = require('../../../src/providers/mastodon')
 
@@ -68,7 +69,9 @@ test('returns undefined for malformed handles', t => {
 })
 
 const createMastodon = (got, isReservedIp, onFetch) =>
-  factory(createApiProviderCtx({ got, isReservedIp, onFetch }))
+  factory(
+    createApiProviderCtx({ got: withTextBodies(got), isReservedIp, onFetch })
+  )
 
 test('.getLookupUrl builds the instance lookup API URL', t => {
   t.is(
@@ -191,4 +194,26 @@ test('provider checks the instance for SSRF before onFetch runs any tier', async
   t.is(await mastodon('@user@169.254.169.254'), undefined)
   t.deepEqual(isReservedIp.args, [['169.254.169.254']])
   t.false(got.called)
+})
+
+test('reports a host that answers HTML on the API path as not found, so no proxy tier retries it', async t => {
+  const got = async () => ({
+    statusCode: 200,
+    body: '<!doctype html><html><body>Welcome</body></html>'
+  })
+  const state = { outcome: undefined }
+  const onFetch = async ({ attempt }) => {
+    state.outcome = await captureAttempt({ attempt })
+    return state.outcome.value
+  }
+
+  t.is(
+    await createMastodon(
+      got,
+      async () => false,
+      onFetch
+    )('@someone@example.com'),
+    undefined
+  )
+  t.is(state.outcome.value, NOT_FOUND)
 })

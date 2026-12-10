@@ -58,7 +58,10 @@ const createGetUser = githubSearchCache =>
       return isOk(statusCode) ? body : undefined
     },
     githubSearchCache,
-    { key: login => `user:${normalizeValue(login)}` }
+    {
+      key: login => `user:${normalizeValue(login)}`,
+      pendingGroup: (login, request) => request.tier
+    }
   )
 
 const findExactPublicProfileMatches = async ({

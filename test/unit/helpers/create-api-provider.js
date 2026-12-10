@@ -20,4 +20,16 @@ const captureAttempt = async ({ attempt }) => {
   }
 }
 
-module.exports = { captureAttempt, createApiProviderCtx, NOT_FOUND }
+const withTextBodies = got => async (url, opts) => {
+  const response = await got(url, opts)
+  return opts?.responseType === 'text' && typeof response?.body !== 'string'
+    ? { ...response, body: JSON.stringify(response.body) }
+    : response
+}
+
+module.exports = {
+  captureAttempt,
+  createApiProviderCtx,
+  NOT_FOUND,
+  withTextBodies
+}
