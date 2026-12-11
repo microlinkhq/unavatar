@@ -764,3 +764,61 @@ test('an empty body without challenge evidence reaches the resolver', async t =>
 
   t.is(await provider('kikobeats'), AVATAR_URL)
 })
+
+test('a tier can add got hooks, so the proxy layer can normalise its own responses', async t => {
+  const hooks = { afterResponse: [response => response] }
+  const { provider, got } = createResolveProvider({
+    responses: [{ statusCode: 200, body: { url: AVATAR_URL } }],
+    resolve: async ({ providerUrl, request }) =>
+      (await request(providerUrl, { hooks: { afterResponse: [] } })).body.url,
+    onFetch: ({ attempt }) =>
+      attempt({
+        tier: 'datacenter',
+        gotOpts: { agent: {}, timeout: 4000, hooks }
+      })
+  })
+
+  t.is(await provider('kikobeats', context), AVATAR_URL)
+  t.is(got.firstCall.args[1].hooks, hooks)
+})
+
+test('with the real got, a tier hook can restore a header the proxy moved', async t => {
+  const http = require('http')
+  const server = http.createServer((req, res) => {
+    res.writeHead(302, {
+      'x-proxy-redirected-location': 'https://cdn.example/avatar.png'
+    })
+    res.end()
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.teardown(() => server.close())
+
+  const restoreLocation = response => {
+    response.headers.location ??=
+      response.headers['x-proxy-redirected-location']
+    return response
+  }
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got: require('@kikobeats/got').extend({ dnsCache: false }),
+    PROXY_TIMEOUT: 5000,
+    onFetch: ({ attempt }) =>
+      attempt({
+        tier: 'datacenter',
+        gotOpts: { hooks: { afterResponse: [restoreLocation] } }
+      })
+  })
+  const provider = createApiProvider({
+    name: 'local',
+    url: () => `http://127.0.0.1:${server.address().port}/avatar/`,
+    resolve: async ({ providerUrl, request }) => {
+      const { headers } = await request(providerUrl, {
+        method: 'HEAD',
+        responseType: 'text',
+        followRedirect: false
+      })
+      return headers.location
+    }
+  })
+
+  t.is(await provider('input', context), 'https://cdn.example/avatar.png')
+})

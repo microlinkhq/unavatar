@@ -56,8 +56,9 @@ const ESCALATION_CONTRACT = {
   isStream: false
 }
 
-const toTierGotOpts = ({ timeout, agent } = {}) => ({
+const toTierGotOpts = ({ timeout, agent, hooks } = {}) => ({
   ...(agent && { agent }),
+  ...(hooks && { hooks }),
   ...(timeout && { timeout: { request: timeout } })
 })
 
