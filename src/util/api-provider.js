@@ -64,7 +64,7 @@ const toTierGotOpts = ({ timeout, agent, hooks } = {}) => ({
 
 const mergeHooks = (merged = {}, layer = {}) =>
   Object.fromEntries(
-    [...new Set([...Object.keys(merged), ...Object.keys(layer)])].map(event => [
+    Object.keys({ ...merged, ...layer }).map(event => [
       event,
       [...(merged[event] ?? []), ...(layer[event] ?? [])]
     ])
