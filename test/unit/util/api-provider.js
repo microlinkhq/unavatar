@@ -764,3 +764,142 @@ test('an empty body without challenge evidence reaches the resolver', async t =>
 
   t.is(await provider('kikobeats'), AVATAR_URL)
 })
+
+test('a tier adds its got hooks after the provider and request hooks, never in place of them', async t => {
+  const providerHook = response => response
+  const requestHook = response => response
+  const tierHook = response => response
+  const got = sinon
+    .stub()
+    .resolves({ statusCode: 200, body: { url: AVATAR_URL } })
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got,
+    PROXY_TIMEOUT: 8000,
+    onFetch: ({ attempt }) =>
+      attempt({
+        tier: 'datacenter',
+        gotOpts: {
+          agent: {},
+          timeout: 4000,
+          hooks: { afterResponse: [tierHook] }
+        }
+      })
+  })
+  const provider = createApiProvider({
+    name: 'test-provider',
+    url: () => PROVIDER_URL,
+    gotOpts: () => ({ hooks: { afterResponse: [providerHook] } }),
+    resolve: async ({ providerUrl, request }) =>
+      (
+        await request(providerUrl, {
+          hooks: { afterResponse: [requestHook], beforeRequest: [requestHook] }
+        })
+      ).body.url
+  })
+
+  t.is(await provider('kikobeats', context), AVATAR_URL)
+  t.deepEqual(got.firstCall.args[1].hooks, {
+    afterResponse: [providerHook, requestHook, tierHook],
+    beforeRequest: [requestHook]
+  })
+})
+
+test('without a tier, provider and request hooks reach got unchanged', async t => {
+  const providerHook = response => response
+  const requestHook = response => response
+  const got = sinon
+    .stub()
+    .resolves({ statusCode: 200, body: { url: AVATAR_URL } })
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got,
+    PROXY_TIMEOUT: 8000
+  })
+  const provider = createApiProvider({
+    name: 'test-provider',
+    url: () => PROVIDER_URL,
+    gotOpts: () => ({ hooks: { afterResponse: [providerHook] } }),
+    resolve: async ({ providerUrl, request }) =>
+      (await request(providerUrl, { hooks: { afterResponse: [requestHook] } }))
+        .body.url
+  })
+
+  t.is(await provider('kikobeats'), AVATAR_URL)
+  t.deepEqual(got.firstCall.args[1].hooks, {
+    afterResponse: [providerHook, requestHook]
+  })
+})
+
+test('with the real core got, tier hooks keep the reserved address guard', async t => {
+  const createGot = require('../../../src/util/got')
+  const got = createGot({
+    cacheableLookup: false,
+    isReservedIp: async () => true
+  })
+  const outcome = {}
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got,
+    PROXY_TIMEOUT: 5000,
+    onFetch: async ({ attempt }) => {
+      try {
+        outcome.value = await attempt({
+          tier: 'datacenter',
+          gotOpts: { hooks: { afterResponse: [response => response] } }
+        })
+      } catch (error) {
+        outcome.error = error
+      }
+    }
+  })
+  const provider = createApiProvider({
+    name: 'local',
+    url: () => 'http://127.0.0.1:9/avatar',
+    getter: ({ body }) => body?.avatar
+  })
+
+  await provider('input', context)
+  t.regex(
+    String(outcome.error?.message),
+    /Refusing to request a reserved address/
+  )
+})
+
+test('with the real got, a tier hook can restore a header the proxy moved', async t => {
+  const http = require('http')
+  const server = http.createServer((req, res) => {
+    res.writeHead(302, {
+      'x-proxy-redirected-location': 'https://cdn.example/avatar.png'
+    })
+    res.end()
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.teardown(() => server.close())
+
+  const restoreLocation = response => {
+    response.headers.location ??=
+      response.headers['x-proxy-redirected-location']
+    return response
+  }
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got: require('@kikobeats/got').extend({ dnsCache: false }),
+    PROXY_TIMEOUT: 5000,
+    onFetch: ({ attempt }) =>
+      attempt({
+        tier: 'datacenter',
+        gotOpts: { hooks: { afterResponse: [restoreLocation] } }
+      })
+  })
+  const provider = createApiProvider({
+    name: 'local',
+    url: () => `http://127.0.0.1:${server.address().port}/avatar/`,
+    resolve: async ({ providerUrl, request }) => {
+      const { headers } = await request(providerUrl, {
+        method: 'HEAD',
+        responseType: 'text',
+        followRedirect: false
+      })
+      return headers.location
+    }
+  })
+
+  t.is(await provider('input', context), 'https://cdn.example/avatar.png')
+})
