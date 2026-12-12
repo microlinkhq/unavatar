@@ -58,16 +58,25 @@ const ESCALATION_CONTRACT = {
 
 const toTierGotOpts = ({ timeout, agent, hooks } = {}) => ({
   ...(agent && { agent }),
-  ...(hooks && { hooks }),
+  hooks,
   ...(timeout && { timeout: { request: timeout } })
 })
+
+const mergeHooks = (merged = {}, layer = {}) =>
+  Object.fromEntries(
+    [...new Set([...Object.keys(merged), ...Object.keys(layer)])].map(event => [
+      event,
+      [...(merged[event] ?? []), ...(layer[event] ?? [])]
+    ])
+  )
 
 const mergeGotOpts = (...layers) =>
   layers.reduce(
     (merged, layer = {}) => ({
       ...merged,
       ...layer,
-      headers: { ...merged.headers, ...layer.headers }
+      headers: { ...merged.headers, ...layer.headers },
+      hooks: mergeHooks(merged.hooks, layer.hooks)
     }),
     {}
   )
