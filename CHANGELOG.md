@@ -1,3 +1,9 @@
+## 3.74.0 (2026-12-12)
+
+### Features
+
+* **api-provider:** let a proxy tier add got hooks ([#746](https://github.com/Kikobeats/unavatar/issues/746)) ([b8a4690](https://github.com/Kikobeats/unavatar/commit/b8a469063caf8a70f788e9324e865eb31fa3e7fe)), references [microlinkhq/unavatar-api#323](https://github.com/microlinkhq/unavatar-api/issues/323)
+
 ## 3.73.3 (2026-12-11)
 
 ## 3.73.2 (2026-12-11)
