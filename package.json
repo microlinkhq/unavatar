@@ -129,7 +129,7 @@
     "@kikobeats/got": "~11.8.13",
     "@metascraper/helpers": "~6.0.4",
     "bimi-url": "~1.0.6",
-    "browserless": "~15.1.1",
+    "browserless": "~16.0.0",
     "cacheable-lookup": "~7.0.0",
     "data-uri-regex": "~0.1.4",
     "debug-logfmt": "~1.4.20",
