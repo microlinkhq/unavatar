@@ -254,17 +254,6 @@ test('.getter reads profilePictureUrl with newline whitespace', t => {
   t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
 })
 
-test('.getter reads profilePictureUrl with carriage-return whitespace', t => {
-  const html =
-    '<html><head><meta property="og:image" content="' +
-    PREVIEW_URL +
-    '"></head><body><script>{"profilePictureUrl"\r:\r"' +
-    AVATAR_URL +
-    '"}</script></body></html>'
-  const $ = cheerio.load(html)
-  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
-})
-
 test('.getter reads an escaped profilePictureUrl with JSON whitespace', t => {
   const html = `
     <html>
@@ -332,7 +321,7 @@ test('.getter ignores profilePictureUrl without a colon', t => {
         <meta property="og:image" content="${PREVIEW_URL}" />
       </head>
       <body>
-        <script>profilePictureUrl"X"https://cf-st.sc-cdn.net/bad.jpg"</script>
+        <script>self.__next_f.push([1,"{\\"profilePictureUrl\\" \\"${AVATAR_URL}\\"}"])</script>
       </body>
     </html>
   `

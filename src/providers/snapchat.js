@@ -18,8 +18,7 @@ const decodeJsonString = raw => {
   }
 }
 
-const isJsonWhitespace = ch =>
-  ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
+const isJsonWhitespace = ch => ch === ' ' || ch === '\t' || ch === '\n'
 
 const skipJsonWhitespace = (html, start) => {
   let i = start
@@ -32,7 +31,6 @@ const readPlainString = (html, start) => {
   for (let i = start + 1; i < html.length; i++) {
     const ch = html[i]
     if (ch === '\\') {
-      if (i + 1 >= html.length) return undefined
       raw += ch + html[i + 1]
       i++
       continue
