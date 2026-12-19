@@ -46,11 +46,6 @@ const readPlainString = (html, start) => {
 const readEscapedString = (html, start) => {
   let raw = ''
   for (let i = start + 2; i < html.length; i++) {
-    if (html[i] === '\\' && html[i + 1] === '\\') {
-      raw += '\\\\'
-      i++
-      continue
-    }
     if (html[i] === '\\' && html[i + 1] === '"') return raw
     raw += html[i]
   }
@@ -66,7 +61,7 @@ const readJsonStringAt = (html, start) => {
 }
 
 const isHttpsUrl = value => {
-  if (typeof value !== 'string' || !value.startsWith('https://')) return false
+  if (typeof value !== 'string' || !/^https:\/\//i.test(value)) return false
   try {
     return new URL(value).hostname !== ''
   } catch {
@@ -74,14 +69,21 @@ const isHttpsUrl = value => {
   }
 }
 
+const keyQuoteStyle = (html, at) => {
+  if (at >= 2 && html[at - 2] === '\\' && html[at - 1] === '"') return 'escaped'
+  if (at >= 1 && html[at - 1] === '"') return 'plain'
+  return undefined
+}
+
 const readProfilePictureUrl = html => {
   let from = 0
   while (from < html.length) {
     const at = html.indexOf(PROFILE_PICTURE_KEY, from)
     if (at === -1) return undefined
+    const style = keyQuoteStyle(html, at)
     let i = at + PROFILE_PICTURE_KEY.length
-    if (html[i] === '\\' && html[i + 1] === '"') i += 2
-    else if (html[i] === '"') i++
+    if (style === 'escaped' && html[i] === '\\' && html[i + 1] === '"') i += 2
+    else if (style === 'plain' && html[i] === '"') i++
     else {
       from = at + PROFILE_PICTURE_KEY.length
       continue

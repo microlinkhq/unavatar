@@ -228,6 +228,88 @@ test('.getter decodes a unicode escape in an escaped profilePictureUrl', t => {
   t.is(loadSnapchat().getter($), 'https://cf-st.sc-cdn.net/avatar.jpg?x=1&y=2')
 })
 
+test('.getter reads profilePictureUrl with tab whitespace', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl"\t:\t"${AVATAR_URL}"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads profilePictureUrl with newline whitespace', t => {
+  const html =
+    '<html><head><meta property="og:image" content="' +
+    PREVIEW_URL +
+    '"></head><body><script>{"profilePictureUrl"\n:\n"' +
+    AVATAR_URL +
+    '"}</script></body></html>'
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads profilePictureUrl with carriage-return whitespace', t => {
+  const html =
+    '<html><head><meta property="og:image" content="' +
+    PREVIEW_URL +
+    '"></head><body><script>{"profilePictureUrl"\r:\r"' +
+    AVATAR_URL +
+    '"}</script></body></html>'
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads an escaped profilePictureUrl with JSON whitespace', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>self.__next_f.push([1,"{\\"profilePictureUrl\\" : \\"${AVATAR_URL}\\"}"])</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads an uppercase https profilePictureUrl', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"HTTPS://cf-st.sc-cdn.net/plain.jpg"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), 'HTTPS://cf-st.sc-cdn.net/plain.jpg')
+})
+
+test('.getter ignores a profilePictureUrl key without an opening quote', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{xprofilePictureUrl":"${AVATAR_URL}"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), PREVIEW_URL)
+})
+
 test('.getter ignores profilePictureUrl without a key quote', t => {
   const html = `
     <html>
