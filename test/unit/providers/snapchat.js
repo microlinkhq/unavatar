@@ -127,6 +127,60 @@ test('.getter reads a profilePicture srcset when profilePictureUrl is absent', t
   t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
 })
 
+test('.getter prefers the profile header image over a legacy profilePicture', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <header data-testid="profile-header">
+          <img alt="Foto de perfil de Ed Sheeran" src="${AVATAR_URL}" />
+        </header>
+        <div data-testid="profilePicture">
+          <img alt="Foto de perfil" srcset="${RELATED_URL}" />
+        </div>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads a srcset candidate and ignores its descriptor', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <div data-testid="profilePicture">
+          <img alt="Foto de perfil" src="" srcset="${AVATAR_URL} 1x, ${RELATED_URL} 2x" />
+        </div>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads a srcset URL that ends with a comma', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <div data-testid="profilePicture">
+          <img alt="Foto de perfil" srcset="${AVATAR_URL}," />
+        </div>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
 test('.getter ignores an http profilePictureUrl', t => {
   const html = `
     <html>
