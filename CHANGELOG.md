@@ -1,3 +1,9 @@
+## 3.74.6 (2026-12-19)
+
+### Bug Fixes
+
+* **snapchat:** read the profile picture instead of the share preview ([#752](https://github.com/Kikobeats/unavatar/issues/752)) ([f20dc33](https://github.com/Kikobeats/unavatar/commit/f20dc33dd840dde3501653bc00578b9c45a5aa66))
+
 ## 3.74.5 (2026-12-18)
 
 ## 3.74.4 (2026-12-17)
