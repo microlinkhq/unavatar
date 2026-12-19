@@ -59,7 +59,7 @@ const readJsonStringAt = (html, start) => {
 }
 
 const isHttpsUrl = value => {
-  if (typeof value !== 'string' || !/^https:\/\//i.test(value)) return false
+  if (!/^https:\/\//i.test(value)) return false
   try {
     return new URL(value).hostname !== ''
   } catch {
