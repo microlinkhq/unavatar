@@ -10,6 +10,12 @@ const { getAvatarUrl } = require('../../../src/providers/snapchat')
 const AVATAR_URL =
   'https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvOFJxdnI2enptU2F2OFQ1bzdod09RP2JvPUVna3lBUVJJQWxBWllBRSUzRCZ1Yz0yNQ._RS0,90_FMjpeg'
 
+const AVATAR_URL_LARGE =
+  'https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvOFJxdnI2enptU2F2OFQ1bzdod09RP2JvPUVna3lBUVJJQWxBWllBRSUzRCZ1Yz0yNQ._RS0,640_FMjpeg'
+
+const RELATED_URL =
+  'https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvZ2VodmZlcTk3ekN1QXZNTk81U2FEP2JvPUVna3lBUVJJQWxBWllBRSUzRCZ1Yz0yNQ._RS0,640_FMjpeg'
+
 const PREVIEW_URL =
   'https://www.snapchat.com/@teddysdaytoday/preview/facebook.jpg'
 
@@ -47,22 +53,91 @@ test('.getter prefers profilePictureUrl over the share preview og:image', t => {
     </html>
   `
   const $ = cheerio.load(html)
-  t.is(loadSnapchat().getter($), AVATAR_URL)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
 })
 
-test('.getter reads the profile picture img when profilePictureUrl is absent', t => {
+test('.getter reads an unescaped profilePictureUrl', t => {
   const html = `
     <html>
       <head>
         <meta property="og:image" content="${PREVIEW_URL}" />
       </head>
       <body>
-        <img alt="Ed Sheeran's profile picture" src="${AVATAR_URL}" />
+        <script>{"profilePictureUrl":"${AVATAR_URL}"}</script>
       </body>
     </html>
   `
   const $ = cheerio.load(html)
-  t.is(loadSnapchat().getter($), AVATAR_URL)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter prefers profilePictureUrl over the profile header image', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>self.__next_f.push([1,"{\\"profilePictureUrl\\":\\"${AVATAR_URL}\\"}"])</script>
+        <header data-testid="profile-header">
+          <img alt="Ed Sheeran's profile picture" src="${RELATED_URL}" />
+        </header>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads the profile header image when profilePictureUrl is absent', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <header data-testid="profile-header">
+          <img alt="Foto de perfil de Ed Sheeran" src="${AVATAR_URL}" />
+        </header>
+        <img alt="MILEY profile picture" src="${RELATED_URL}" />
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter ignores an http profilePictureUrl', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"http://cf-st.sc-cdn.net/plain.jpg"}</script>
+        <header data-testid="profile-header">
+          <img alt="Ed Sheeran's profile picture" src="${AVATAR_URL}" />
+        </header>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter keeps a profile picture that is already full size', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"${AVATAR_URL_LARGE}"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
 })
 
 test('.getter extracts og:image from snapchat html markup', t => {
