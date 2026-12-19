@@ -24,11 +24,6 @@ const readQuotedValue = (html, start) => {
     const ch = html[i]
     if (ch === '\\' && html[i + 1] === '"') return raw
     if (ch === '"') return raw
-    if (ch === '\\') {
-      raw += ch + (html[i + 1] ?? '')
-      i++
-      continue
-    }
     raw += ch
   }
   return undefined
@@ -52,12 +47,8 @@ const readProfilePictureUrl = html => {
     }
     i++
     if (html[i] === '\\') i++
-    if (html[i] !== '"') {
-      from = at + PROFILE_PICTURE_KEY.length
-      continue
-    }
     const raw = readQuotedValue(html, i + 1)
-    const url = raw === undefined ? undefined : decodeJsonString(raw)
+    const url = decodeJsonString(raw ?? '')
     if (typeof url === 'string' && url.startsWith('https:')) return url
     from = at + PROFILE_PICTURE_KEY.length
   }

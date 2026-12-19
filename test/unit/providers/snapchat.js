@@ -228,6 +228,66 @@ test('.getter decodes a unicode escape in an escaped profilePictureUrl', t => {
   t.is(loadSnapchat().getter($), 'https://cf-st.sc-cdn.net/avatar.jpg?x=1&y=2')
 })
 
+test('.getter ignores profilePictureUrl without a key quote', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>profilePictureUrlX:"https://cf-st.sc-cdn.net/bad.jpg"</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), PREVIEW_URL)
+})
+
+test('.getter ignores profilePictureUrl without a colon', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>profilePictureUrl"X"https://cf-st.sc-cdn.net/bad.jpg"</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), PREVIEW_URL)
+})
+
+test('.getter ignores an unterminated profilePictureUrl', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"https://cf-st.sc-cdn.net/partial.jpg</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), PREVIEW_URL)
+})
+
+test('.getter ignores a profilePictureUrl with an invalid escape', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"https://cf-st.sc-cdn.net/a.jpg\\x"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), PREVIEW_URL)
+})
+
 test('.getter ignores an http profilePictureUrl', t => {
   const html = `
     <html>
