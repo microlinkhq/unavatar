@@ -181,6 +181,53 @@ test('.getter reads a srcset URL that ends with a comma', t => {
   t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
 })
 
+test('.getter strips every trailing comma from a srcset URL', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <div data-testid="profilePicture">
+          <img alt="Foto de perfil" srcset="${AVATAR_URL},," />
+        </div>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter decodes a unicode escape inside profilePictureUrl', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"https://cf-st.sc-cdn.net/avatar.jpg?x=1\\u0026y=2"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), 'https://cf-st.sc-cdn.net/avatar.jpg?x=1&y=2')
+})
+
+test('.getter decodes a unicode escape in an escaped profilePictureUrl', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>self.__next_f.push([1,"{\\"profilePictureUrl\\":\\"https://cf-st.sc-cdn.net/avatar.jpg?x=1\\u0026y=2\\"}"])</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), 'https://cf-st.sc-cdn.net/avatar.jpg?x=1&y=2')
+})
+
 test('.getter ignores an http profilePictureUrl', t => {
   const html = `
     <html>
