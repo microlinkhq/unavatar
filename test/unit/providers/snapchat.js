@@ -259,16 +259,7 @@ test('.getter ignores profilePictureUrl without a colon', t => {
 })
 
 test('.getter ignores an unterminated profilePictureUrl', t => {
-  const html = `
-    <html>
-      <head>
-        <meta property="og:image" content="${PREVIEW_URL}" />
-      </head>
-      <body>
-        <script>{"profilePictureUrl":"https://cf-st.sc-cdn.net/partial.jpg</script>
-      </body>
-    </html>
-  `
+  const html = `<html><head><meta property="og:image" content="${PREVIEW_URL}"></head><body><script>{"profilePictureUrl":"https://cf-st.sc-cdn.net/partial.jpg`
   const $ = cheerio.load(html)
   t.is(loadSnapchat().getter($), PREVIEW_URL)
 })
