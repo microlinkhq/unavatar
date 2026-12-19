@@ -10,12 +10,22 @@ const getAvatarUrl = input =>
 const toProfilePicture = url =>
   url.replace(PROFILE_PICTURE_THUMBNAIL, PROFILE_PICTURE_SIZE)
 
+const imageUrl = $img => {
+  const src = $img.attr('src')
+  if (src) return src
+  const srcset = $img.attr('srcset')
+  if (!srcset) return undefined
+  return srcset.trim().split(/\s+/)[0].replace(/,$/, '')
+}
+
 const getAvatar = ($, getOgImage) => {
   const html = $.root().html()
   const profilePictureUrl = html.match(PROFILE_PICTURE_URL)?.[1]
   if (profilePictureUrl) return toProfilePicture(profilePictureUrl)
 
-  const image = $('[data-testid="profile-header"] img').attr('src')
+  const image =
+    imageUrl($('[data-testid="profile-header"] img')) ||
+    imageUrl($('[data-testid="profilePicture"] img').first())
   if (image) return toProfilePicture(image)
 
   return getOgImage($)

@@ -107,6 +107,26 @@ test('.getter reads the profile header image when profilePictureUrl is absent', 
   t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
 })
 
+test('.getter reads a profilePicture srcset when profilePictureUrl is absent', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <div data-testid="profilePicture">
+          <img alt="Foto de perfil" srcset="${AVATAR_URL}" />
+        </div>
+        <div data-testid="profilePicture">
+          <img alt="Foto de perfil" srcset="${RELATED_URL}" />
+        </div>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
 test('.getter ignores an http profilePictureUrl', t => {
   const html = `
     <html>
