@@ -18,15 +18,60 @@ const decodeJsonString = raw => {
   }
 }
 
-const readQuotedValue = (html, start) => {
+const isJsonWhitespace = ch =>
+  ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
+
+const skipJsonWhitespace = (html, start) => {
+  let i = start
+  while (i < html.length && isJsonWhitespace(html[i])) i++
+  return i
+}
+
+const readPlainString = (html, start) => {
   let raw = ''
-  for (let i = start; i < html.length; i++) {
+  for (let i = start + 1; i < html.length; i++) {
     const ch = html[i]
-    if (ch === '\\' && html[i + 1] === '"') return raw
+    if (ch === '\\') {
+      if (i + 1 >= html.length) return undefined
+      raw += ch + html[i + 1]
+      i++
+      continue
+    }
     if (ch === '"') return raw
     raw += ch
   }
   return undefined
+}
+
+const readEscapedString = (html, start) => {
+  let raw = ''
+  for (let i = start + 2; i < html.length; i++) {
+    if (html[i] === '\\' && html[i + 1] === '\\') {
+      raw += '\\\\'
+      i++
+      continue
+    }
+    if (html[i] === '\\' && html[i + 1] === '"') return raw
+    raw += html[i]
+  }
+  return undefined
+}
+
+const readJsonStringAt = (html, start) => {
+  if (html[start] === '"') return readPlainString(html, start)
+  if (html[start] === '\\' && html[start + 1] === '"') {
+    return readEscapedString(html, start)
+  }
+  return undefined
+}
+
+const isHttpsUrl = value => {
+  if (typeof value !== 'string' || !value.startsWith('https://')) return false
+  try {
+    return new URL(value).hostname !== ''
+  } catch {
+    return false
+  }
 }
 
 const readProfilePictureUrl = html => {
@@ -35,21 +80,20 @@ const readProfilePictureUrl = html => {
     const at = html.indexOf(PROFILE_PICTURE_KEY, from)
     if (at === -1) return undefined
     let i = at + PROFILE_PICTURE_KEY.length
-    if (html[i] === '\\') i++
-    if (html[i] !== '"') {
+    if (html[i] === '\\' && html[i + 1] === '"') i += 2
+    else if (html[i] === '"') i++
+    else {
       from = at + PROFILE_PICTURE_KEY.length
       continue
     }
-    i++
+    i = skipJsonWhitespace(html, i)
     if (html[i] !== ':') {
       from = at + PROFILE_PICTURE_KEY.length
       continue
     }
-    i++
-    if (html[i] === '\\') i++
-    const raw = readQuotedValue(html, i + 1)
-    const url = decodeJsonString(raw ?? '')
-    if (typeof url === 'string' && url.startsWith('https:')) return url
+    i = skipJsonWhitespace(html, i + 1)
+    const url = decodeJsonString(readJsonStringAt(html, i) ?? '')
+    if (isHttpsUrl(url)) return url
     from = at + PROFILE_PICTURE_KEY.length
   }
   return undefined

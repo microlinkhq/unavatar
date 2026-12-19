@@ -279,6 +279,87 @@ test('.getter ignores a profilePictureUrl with an invalid escape', t => {
   t.is(loadSnapchat().getter($), PREVIEW_URL)
 })
 
+test('.getter keeps an escaped quote inside profilePictureUrl', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"https://cf-st.sc-cdn.net/a.jpg?x=1\\"y"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), 'https://cf-st.sc-cdn.net/a.jpg?x=1"y')
+})
+
+test('.getter reads profilePictureUrl with space before the colon', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl" : "${AVATAR_URL}"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter reads profilePictureUrl with space after the colon', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl": "${AVATAR_URL}"}</script>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter ignores an unquoted profilePictureUrl', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl": https://cf-st.sc-cdn.net/bad.jpg"}</script>
+        <header data-testid="profile-header">
+          <img alt="Ed Sheeran's profile picture" src="${AVATAR_URL}" />
+        </header>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
+test('.getter ignores a profilePictureUrl without a hostname', t => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:image" content="${PREVIEW_URL}" />
+      </head>
+      <body>
+        <script>{"profilePictureUrl":"https://"}</script>
+        <header data-testid="profile-header">
+          <img alt="Ed Sheeran's profile picture" src="${AVATAR_URL}" />
+        </header>
+      </body>
+    </html>
+  `
+  const $ = cheerio.load(html)
+  t.is(loadSnapchat().getter($), AVATAR_URL_LARGE)
+})
+
 test('.getter ignores an http profilePictureUrl', t => {
   const html = `
     <html>
