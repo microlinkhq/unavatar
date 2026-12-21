@@ -125,7 +125,7 @@
     "@keyvhq/memoize": "~2.3.0",
     "@keyvhq/multi": "~2.2.10",
     "@keyvhq/offline": "~2.3.2",
-    "@keyvhq/redis": "~2.2.14",
+    "@keyvhq/redis": "~2.3.3",
     "@kikobeats/got": "~11.8.13",
     "@metascraper/helpers": "~6.0.4",
     "bimi-url": "~1.0.6",
