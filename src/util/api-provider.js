@@ -6,6 +6,7 @@ const isAntibot = require('is-antibot')
 const httpStatus = require('./http-status')
 const ExtendableError = require('./error')
 const parseJson = require('./parse-json')
+const mergeHooks = require('./merge-hooks')
 const { NOT_FOUND } = require('./html-provider')
 
 const BLOCKED_STATUS_CODES = new Set([
@@ -61,14 +62,6 @@ const toTierGotOpts = ({ timeout, agent, hooks } = {}) => ({
   hooks,
   ...(timeout && { timeout: { request: timeout } })
 })
-
-const mergeHooks = (merged = {}, layer = {}) =>
-  Object.fromEntries(
-    Object.keys({ ...merged, ...layer }).map(event => [
-      event,
-      [...(merged[event] ?? []), ...(layer[event] ?? [])]
-    ])
-  )
 
 const mergeGotOpts = (...layers) =>
   layers.reduce(

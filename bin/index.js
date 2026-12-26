@@ -2,8 +2,29 @@
 
 const { default: termImg } = require('term-img')
 const { STATUS_CODES } = require('http')
-const got = require('@kikobeats/got')
+const { default: got } = require('got')
 const mri = require('mri')
+
+const TERMINAL_CONTROL_CHARACTERS = /\r(?!\n)|[^\P{Cc}\t\n\r]/gu
+
+const escapeControlCharacters = text =>
+  text.replace(
+    TERMINAL_CONTROL_CHARACTERS,
+    character => `\\x${character.codePointAt(0).toString(16).padStart(2, '0')}`
+  )
+
+const formatBody = body => {
+  const isBinary = body instanceof Uint8Array
+  if (typeof body === 'object' && !isBinary) {
+    return JSON.stringify(body, null, 2)
+  }
+  const rawBody = isBinary ? Buffer.from(body).toString('utf8') : String(body)
+  try {
+    return JSON.stringify(JSON.parse(rawBody), null, 2)
+  } catch (_) {
+    return rawBody
+  }
+}
 
 module.exports = ({ baseUrl }) => {
   const { _, ...flags } = mri(process.argv.slice(2), {
@@ -104,7 +125,9 @@ module.exports = ({ baseUrl }) => {
           .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
           .forEach(([key, value]) => {
             const paddedKey = key.toLowerCase().padEnd(maxHeaderLength)
-            console.error(`${paddedKey}: ${value}`)
+            console.error(
+              `${paddedKey}: ${escapeControlCharacters(`${value}`)}`
+            )
           })
       }
     }
@@ -137,7 +160,9 @@ module.exports = ({ baseUrl }) => {
       if (isPing) {
         console.error()
         console.error(`${apiUrl.toString()}\n`)
-        console.error(body)
+        console.error(
+          typeof body === 'string' ? escapeControlCharacters(body) : body
+        )
         logMeta()
         return
       }
@@ -149,10 +174,13 @@ module.exports = ({ baseUrl }) => {
 
       return got(body.url, { responseType: 'buffer' }).then(result => ({
         buffer: result.body,
-        imageUrl: body.url
+        imageUrl: escapeControlCharacters(body.url)
       }))
     })
-    .then(({ buffer, imageUrl }) => {
+    .then(image => {
+      if (!image) return
+      const { buffer, imageUrl } = image
+
       console.error()
       try {
         console.error(
@@ -188,19 +216,7 @@ output: ${imageUrl}
       const body = response?.body
       if (body !== undefined) {
         console.error()
-
-        if (typeof body === 'object') {
-          console.error(JSON.stringify(body, null, 2))
-        } else {
-          const rawBody = Buffer.isBuffer(body)
-            ? body.toString('utf8')
-            : String(body)
-          try {
-            console.error(JSON.stringify(JSON.parse(rawBody), null, 2))
-          } catch (_) {
-            console.error(rawBody)
-          }
-        }
+        console.error(escapeControlCharacters(formatBody(body)))
       }
 
       logMeta()

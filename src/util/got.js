@@ -1,15 +1,11 @@
 'use strict'
 
 const { default: uniqueRandomArray } = require('unique-random-array')
-const tlsHook = require('https-tls/hook')
 const uaHints = require('ua-hints')
-const got = require('@kikobeats/got')
+const { default: got } = require('got')
 
-const {
-  RESERVED_ADDRESS_CODE,
-  isReservedAddress,
-  literalAddresses
-} = require('./is-reserved-ip')
+const redactError = require('./redact-error')
+const { isReservedAddress, literalAddresses } = require('./is-reserved-ip')
 const {
   createSsrfLookup,
   createReservedAddressError
@@ -48,73 +44,49 @@ const userAgentHook = options => {
   }
 }
 
+const isProxied = ({ agent, url, http2 }) =>
+  Boolean(agent?.[url.protocol.slice(0, -1)] || (http2 && agent?.http2))
+
 module.exports = ({ cacheableLookup, isReservedIp }) => {
-  /**
-   * The refused address is reported on `options.context` because a caller
-   * reading the outcome through `reachable-url` never sees the rejection: it is
-   * swallowed there and served back as a response.
-   *
-   * Only a context the caller owns is written: the one got defaults to is
-   * frozen and shared between requests, so asking to be told is what passing a
-   * context means.
-   *
-   * got replaces the error with a RequestError that keeps the message and the
-   * code, so the refusal is named by a code rather than by its type.
-   */
   const ssrfLookup = createSsrfLookup(cacheableLookup.lookup)
-
-  const recordReservedAddress = (options, hostname) => {
-    if (Object.isExtensible(options.context)) {
-      options.context.reservedAddress = hostname
-    }
-  }
-
-  const refuse = (options, hostname) => {
-    recordReservedAddress(options, hostname)
-    throw createReservedAddressError(hostname)
-  }
-
-  const connectThroughSsrfLookup = (options, hostname) => {
-    options.lookup = (name, lookupOptions, callback) => {
-      ssrfLookup(name, lookupOptions, (error, ...answer) => {
-        if (error?.code === RESERVED_ADDRESS_CODE) {
-          recordReservedAddress(options, hostname)
-        }
-        callback(error, ...answer)
-      })
-    }
-  }
 
   const reservedAddressHook = async options => {
     const hostname = options.url?.hostname
     if (!hostname) return
 
-    if (hostname === UNIX_SOCKET_HOSTNAME) refuse(options, hostname)
+    if (hostname === UNIX_SOCKET_HOSTNAME) {
+      throw createReservedAddressError(hostname)
+    }
 
     const literals = literalAddresses(hostname)
     if (literals) {
-      if (literals.some(isReservedAddress)) refuse(options, hostname)
+      if (literals.some(isReservedAddress)) {
+        throw createReservedAddressError(hostname)
+      }
       return
     }
 
-    const isProxied = Boolean(options.agent)
-    if (isProxied && (await isReservedIp(hostname))) {
-      refuse(options, hostname)
+    if (isProxied(options) && (await isReservedIp(hostname))) {
+      throw createReservedAddressError(hostname)
     }
 
-    connectThroughSsrfLookup(options, hostname)
+    options.dnsLookup = ssrfLookup
   }
 
   const gotOpts = {
     dnsCache: cacheableLookup,
     https: { rejectUnauthorized: false },
     hooks: {
-      beforeRequest: [reservedAddressHook, userAgentHook, tlsHook],
-      beforeRedirect: [reservedAddressHook]
+      beforeRequest: [reservedAddressHook, userAgentHook],
+      beforeRedirect: [reservedAddressHook],
+      beforeRetry: [redactError],
+      beforeError: [redactError]
     }
   }
 
-  const instance = got.extend(gotOpts)
+  const instance = got.extend(gotOpts, {
+    handlers: [redactError.redactBypassedErrors]
+  })
   instance.gotOpts = gotOpts
 
   return instance

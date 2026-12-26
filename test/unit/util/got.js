@@ -34,15 +34,13 @@ const buildGot = ({
     .callsFake(userAgent => ({ 'sec-ch-ua': `"${userAgent}"` }))
   const randomUserAgent = sinon.stub().returns('custom-agent')
   const uniqueRandomArray = sinon.stub().returns(randomUserAgent)
-  const tlsHook = sinon.stub()
   const gotExtend = sinon.stub().returns({ name: 'got-instance' })
 
   const gotFactory = proxyquire('../../../src/util/got', {
     'ua-hints': uaHints,
     'top-user-agents': ['agent-a', 'agent-b'],
     'unique-random-array': { default: uniqueRandomArray },
-    'https-tls/hook': tlsHook,
-    '@kikobeats/got': { extend: gotExtend }
+    got: { default: { extend: gotExtend } }
   })
 
   const cacheableLookup = { lookup }
@@ -54,30 +52,22 @@ const buildGot = ({
     gotExtend,
     uaHints,
     randomUserAgent,
-    uniqueRandomArray,
-    tlsHook
+    uniqueRandomArray
   }
 }
 
 test('got util creates instance with dns cache and hooks', t => {
-  const {
-    got,
-    cacheableLookup,
-    gotExtend,
-    uniqueRandomArray,
-    tlsHook,
-    uaHints
-  } = buildGot()
+  const { got, cacheableLookup, gotExtend, uniqueRandomArray, uaHints } =
+    buildGot()
   const gotOpts = gotExtend.firstCall.args[0]
 
   t.true(uniqueRandomArray.calledOnce)
   t.deepEqual(uaHints.args, [['agent-a'], ['agent-b']])
-  t.true(gotExtend.calledOnceWithExactly(gotOpts))
+  t.true(gotExtend.calledOnce)
   t.is(gotOpts.dnsCache, cacheableLookup)
   t.deepEqual(gotOpts.https, { rejectUnauthorized: false })
   t.true(Array.isArray(gotOpts.hooks.beforeRequest))
-  t.is(gotOpts.hooks.beforeRequest.length, 3)
-  t.is(gotOpts.hooks.beforeRequest[2], tlsHook)
+  t.is(gotOpts.hooks.beforeRequest.length, 2)
   t.is(gotOpts.hooks.beforeRedirect.length, 1)
   t.is(gotOpts.hooks.beforeRedirect[0], gotOpts.hooks.beforeRequest[0])
   t.is(got.gotOpts, gotOpts)
@@ -93,12 +83,12 @@ const buildGotWithSpies = ({
 
 const lookupThrough = (options, hostname = 'rebind.test') =>
   new Promise(resolve => {
-    options.lookup(hostname, { all: true }, (error, addresses) =>
+    options.dnsLookup(hostname, { all: true }, (error, addresses) =>
       resolve({ error, addresses })
     )
   })
 
-test('a reserved literal is refused before any lookup and recorded on the context', async t => {
+test('a reserved literal is refused before any lookup, naming it', async t => {
   const { got, isReservedIp, lookup } = buildGotWithSpies()
   const reservedAddressHook = got.gotOpts.hooks.beforeRequest[0]
 
@@ -109,13 +99,15 @@ test('a reserved literal is refused before any lookup and recorded on the contex
     'https://[::ffff:127.0.0.1]/logo.svg',
     'https://0.0.0.0/logo.svg'
   ]) {
-    const context = {}
     const { hostname } = new URL(url)
-    await t.throwsAsync(reservedAddressHook({ url: new URL(url), context }), {
-      message: `Refusing to request a reserved address: ${hostname}`,
-      code: 'ERESERVEDADDRESSRANGE'
-    })
-    t.is(context.reservedAddress, hostname)
+    const error = await t.throwsAsync(
+      reservedAddressHook({ url: new URL(url) }),
+      {
+        message: `Refusing to request a reserved address: ${hostname}`,
+        code: 'ERESERVEDADDRESSRANGE'
+      }
+    )
+    t.is(error.hostname, hostname)
   }
   t.false(isReservedIp.called)
   t.false(lookup.called)
@@ -128,7 +120,7 @@ test('a public literal is left to connect as is', async t => {
 
   await reservedAddressHook(options)
 
-  t.is(options.lookup, undefined)
+  t.is(options.dnsLookup, undefined)
   t.false(isReservedIp.called)
 })
 
@@ -136,7 +128,7 @@ test('a request without a url is left alone', async t => {
   const { got, isReservedIp, lookup } = buildGotWithSpies()
   const options = {}
   await t.notThrowsAsync(got.gotOpts.hooks.beforeRequest[0](options))
-  t.is(options.lookup, undefined)
+  t.is(options.dnsLookup, undefined)
   t.false(isReservedIp.called)
   t.false(lookup.called)
 })
@@ -145,7 +137,7 @@ test('a hostname connects through the lookup that checks the answer it returns',
   const lookup = createLookupStub(PUBLIC_ADDRESS)
   const { got, isReservedIp } = buildGotWithSpies({ lookup })
   const reservedAddressHook = got.gotOpts.hooks.beforeRequest[0]
-  const options = { url: new URL('https://rebind.test/logo.svg'), context: {} }
+  const options = { url: new URL('https://rebind.test/logo.svg') }
 
   await reservedAddressHook(options)
   const { error, addresses } = await lookupThrough(options)
@@ -154,36 +146,21 @@ test('a hostname connects through the lookup that checks the answer it returns',
   t.deepEqual(addresses, [{ address: PUBLIC_ADDRESS, family: 4 }])
   t.is(lookup.callCount, 1)
   t.false(isReservedIp.called)
-  t.is(options.context.reservedAddress, undefined)
 })
 
-test('a hostname answering a reserved address is refused at connect time and recorded', async t => {
+test('a hostname answering a reserved address is refused at connect time, naming it', async t => {
   const { got } = buildGotWithSpies({
     lookup: createLookupStub(PRIVATE_ADDRESS)
   })
   const reservedAddressHook = got.gotOpts.hooks.beforeRedirect[0]
-  const options = { url: new URL('https://rebind.test/logo.svg'), context: {} }
+  const options = { url: new URL('https://rebind.test/logo.svg') }
 
   await reservedAddressHook(options)
   const { error, addresses } = await lookupThrough(options)
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
   t.is(addresses, undefined)
-  t.is(options.context.reservedAddress, 'rebind.test')
-})
-
-test('a frozen context is never written', async t => {
-  const { got } = buildGotWithSpies({
-    lookup: createLookupStub(PRIVATE_ADDRESS)
-  })
-  const context = Object.freeze({})
-  const options = { url: new URL('https://rebind.test/'), context }
-
-  await got.gotOpts.hooks.beforeRequest[0](options)
-  const { error } = await lookupThrough(options)
-
-  t.is(error.code, 'ERESERVEDADDRESSRANGE')
-  t.deepEqual(Object.keys(context), [])
+  t.is(error.hostname, 'rebind.test')
 })
 
 test('the connect lookup accepts the two-argument form', async t => {
@@ -192,7 +169,7 @@ test('the connect lookup accepts the two-argument form', async t => {
   await got.gotOpts.hooks.beforeRequest[0](options)
 
   const answer = await new Promise(resolve => {
-    options.lookup('rebind.test', (error, address, family) =>
+    options.dnsLookup('rebind.test', (error, address, family) =>
       resolve({ error, address, family })
     )
   })
@@ -208,50 +185,70 @@ test('a proxied request also checks the target name, since the proxy resolves it
   const reservedAddressHook = got.gotOpts.hooks.beforeRequest[0]
   const agent = { https: {} }
 
-  const refused = {
-    url: new URL('https://metadata.internal/'),
-    agent,
-    context: {}
-  }
-  await t.throwsAsync(reservedAddressHook(refused), {
+  const refused = { url: new URL('https://metadata.internal/'), agent }
+  const error = await t.throwsAsync(reservedAddressHook(refused), {
     code: 'ERESERVEDADDRESSRANGE'
   })
-  t.is(refused.context.reservedAddress, 'metadata.internal')
+  t.is(error.hostname, 'metadata.internal')
 
   const allowed = { url: new URL('https://example.com/'), agent }
   await reservedAddressHook(allowed)
-  t.is(typeof allowed.lookup, 'function')
+  t.is(typeof allowed.dnsLookup, 'function')
 
   t.deepEqual(isReservedIp.args, [['metadata.internal'], ['example.com']])
   t.false(lookup.called)
 })
 
+test('an http2 agent proxies an http2 request, so its target name is checked', async t => {
+  const { got, isReservedIp } = buildGotWithSpies({
+    isReservedIp: sinon.stub().resolves(true)
+  })
+  const options = {
+    url: new URL('https://metadata.internal/'),
+    agent: { http2: {} },
+    http2: true
+  }
+
+  await t.throwsAsync(got.gotOpts.hooks.beforeRequest[0](options), {
+    code: 'ERESERVEDADDRESSRANGE'
+  })
+  t.deepEqual(isReservedIp.args, [['metadata.internal']])
+})
+
 test('a unix socket path is refused before got turns it into a socketPath', async t => {
   const { got, isReservedIp, lookup } = buildGotWithSpies()
-  const context = {}
 
-  await t.throwsAsync(
+  const error = await t.throwsAsync(
     got.gotOpts.hooks.beforeRequest[0]({
-      url: new URL('http://unix:/var/run/docker.sock:/containers/json'),
-      context
+      url: new URL('http://unix:/var/run/docker.sock:/containers/json')
     }),
     { code: 'ERESERVEDADDRESSRANGE' }
   )
 
-  t.is(context.reservedAddress, 'unix')
+  t.is(error.hostname, 'unix')
   t.false(isReservedIp.called)
   t.false(lookup.called)
 })
 
-test('a disabled agent is not treated as a proxy', async t => {
-  const { got, isReservedIp } = buildGotWithSpies()
-  const options = { url: new URL('https://rebind.test/'), agent: false }
+for (const [name, agent] of [
+  [
+    'the empty agents got sets by default',
+    { http: undefined, https: undefined }
+  ],
+  ['a disabled agent', { https: false }],
+  ['an agent of the other protocol', { http: {} }],
+  ['an http2 agent on a request without http2', { http2: {} }]
+]) {
+  test(`${name} is not treated as a proxy`, async t => {
+    const { got, isReservedIp } = buildGotWithSpies()
+    const options = { url: new URL('https://rebind.test/'), agent }
 
-  await got.gotOpts.hooks.beforeRequest[0](options)
+    await got.gotOpts.hooks.beforeRequest[0](options)
 
-  t.is(typeof options.lookup, 'function')
-  t.false(isReservedIp.called)
-})
+    t.is(typeof options.dnsLookup, 'function')
+    t.false(isReservedIp.called)
+  })
+}
 
 const createRebindingLookup = answersByHost => {
   const queries = []
@@ -296,12 +293,19 @@ const routeLookup = lookup => (hostname, lookupOptions, done) =>
     return done(null, routed.address, routed.family)
   })
 
-const requestThroughRoutedNetwork = (url, options, callback) =>
-  http.request(
-    url,
-    { ...options, lookup: routeLookup(options.lookup) },
-    callback
-  )
+const routeConnection = options => {
+  options.dnsLookup = routeLookup(options.dnsLookup)
+}
+
+const ROUTED_REQUEST = {
+  retry: { limit: 0 },
+  hooks: { beforeRequest: [routeConnection] }
+}
+
+const withRoutedNetwork = ({ hooks }) => ({
+  ...ROUTED_REQUEST,
+  hooks: { ...hooks, beforeRequest: [...hooks.beforeRequest, routeConnection] }
+})
 
 const listen = (t, host, port, handler) =>
   new Promise((resolve, reject) => {
@@ -344,10 +348,10 @@ test('a TTL 0 name that rebinds after the check connects to the address the chec
   const { cacheableLookup, addressesOf } = createRebindingLookup(REBINDING_NAME)
   const got = createRealGot(cacheableLookup)
 
-  const { body } = await got(`http://rebind.test:${network.port}/admin`, {
-    retry: 0,
-    request: requestThroughRoutedNetwork
-  })
+  const { body } = await got(
+    `http://rebind.test:${network.port}/admin`,
+    ROUTED_REQUEST
+  )
 
   t.true(body.includes('public-page'))
   t.deepEqual(addressesOf('rebind.test'), [PUBLIC_ADDRESS])
@@ -365,10 +369,7 @@ test('a name answering a private address is refused through got with its code', 
   const got = createRealGot(cacheableLookup)
 
   const error = await t.throwsAsync(
-    got(`http://rebind.test:${network.port}/admin`, {
-      retry: 0,
-      request: requestThroughRoutedNetwork
-    })
+    got(`http://rebind.test:${network.port}/admin`, ROUTED_REQUEST)
   )
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
@@ -386,7 +387,7 @@ test('a stream of a rebinding name never reads the private address', async t => 
   let body = ''
   for await (const chunk of got.stream(
     `http://rebind.test:${network.port}/avatar.png`,
-    { retry: 0, request: requestThroughRoutedNetwork }
+    ROUTED_REQUEST
   )) {
     body += chunk
   }
@@ -409,10 +410,10 @@ test('a redirect onto a rebinding name connects to the address the check saw', a
   const { cacheableLookup, addressesOf } = createRebindingLookup(REBINDING_NAME)
   const got = createRealGot(cacheableLookup)
 
-  const { body } = await got(`http://front.test:${network.port}/`, {
-    retry: 0,
-    request: requestThroughRoutedNetwork
-  })
+  const { body } = await got(
+    `http://front.test:${network.port}/`,
+    ROUTED_REQUEST
+  )
 
   t.true(body.includes('public-page'))
   t.deepEqual(network.publicSide.hits, ['/', '/admin'])
@@ -420,7 +421,7 @@ test('a redirect onto a rebinding name connects to the address the check saw', a
   t.deepEqual(network.internal.hits, [])
 })
 
-test('a redirect onto a reserved literal is refused and recorded', async t => {
+test('a redirect onto a reserved literal is refused, naming it', async t => {
   const network = await createNetwork(t, {
     publicHandler: (req, res) => {
       res.writeHead(302, {
@@ -432,18 +433,13 @@ test('a redirect onto a reserved literal is refused and recorded', async t => {
   })
   const { cacheableLookup } = createRebindingLookup({})
   const got = createRealGot(cacheableLookup)
-  const context = {}
 
   const error = await t.throwsAsync(
-    got(`http://front.test:${network.port}/`, {
-      retry: 0,
-      context,
-      request: requestThroughRoutedNetwork
-    })
+    got(`http://front.test:${network.port}/`, ROUTED_REQUEST)
   )
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
-  t.is(context.reservedAddress, '169.254.169.254')
+  t.is(error.cause.hostname, '169.254.169.254')
   t.deepEqual(network.publicSide.hits, ['/'])
 })
 
@@ -459,9 +455,8 @@ test('a request carrying a non-proxy agent never reaches the rebound address', a
 
   const error = await t.throwsAsync(
     got(`http://rebind.test:${network.port}/`, {
-      retry: 0,
-      agent: { http: agent },
-      request: requestThroughRoutedNetwork
+      ...ROUTED_REQUEST,
+      agent: { http: agent }
     })
   )
 
@@ -484,11 +479,14 @@ test('a unix socket url never reaches the socket', async t => {
   const { cacheableLookup } = createRebindingLookup({})
   const got = createRealGot(cacheableLookup)
 
-  const error = await t.throwsAsync(
-    got(`http://unix:${socketPath}:/containers/json`, { retry: 0 })
-  )
+  const url = `http://unix:${socketPath}:/containers/json`
 
-  t.is(error.code, 'ERESERVEDADDRESSRANGE')
+  await t.throwsAsync(got(url), {
+    message: /`enableUnixSockets` is not enabled/
+  })
+  await t.throwsAsync(got(url, { enableUnixSockets: true }), {
+    code: 'ERESERVEDADDRESSRANGE'
+  })
   t.deepEqual(connections, [])
 })
 
@@ -498,16 +496,17 @@ test('the provider page fetch through html-get connects to the address the check
     internalHandler: respondSecret
   })
   const { cacheableLookup, addressesOf } = createRebindingLookup(REBINDING_NAME)
+  const got = createRealGot(cacheableLookup)
   const getHTML = createHtmlGet({
     createBrowser: () => ({
       createContext: async () => ({ destroyContext: async () => {} })
     }),
-    got: createRealGot(cacheableLookup)
+    got
   })
 
   const { $ } = await getHTML(`http://rebind.test:${network.port}/`, {
     timeout: 2000,
-    gotOpts: { retry: 0, request: requestThroughRoutedNetwork }
+    gotOpts: withRoutedNetwork(got.gotOpts)
   })
 
   t.true($.html().includes('public-page'))
@@ -523,17 +522,150 @@ test('a ping to a name answering a private address reports the reserved address'
   const { cacheableLookup } = createRebindingLookup({
     'rebind.test': [PRIVATE_ADDRESS]
   })
-  const reachableUrl = createReachableUrl({
-    got: createRealGot(cacheableLookup),
-    pingCache: undefined
-  })
+  const got = createRealGot(cacheableLookup)
+  const reachableUrl = createReachableUrl({ got, pingCache: undefined })
 
   const { reservedAddress } = await reachableUrl(
     `http://rebind.test:${network.port}/avatar.png`,
-    { request: requestThroughRoutedNetwork }
+    withRoutedNetwork(got.gotOpts)
   )
 
   t.is(reservedAddress, 'rebind.test')
+  t.deepEqual(network.internal.hits, [])
+})
+
+test('a url with a malformed escape is requested as it is', async t => {
+  const network = await createNetwork(t, {
+    publicHandler: respondPublic,
+    internalHandler: respondSecret
+  })
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+
+  await got(`http://front.test:${network.port}/50%-off?q=%zz`, ROUTED_REQUEST)
+
+  t.deepEqual(network.publicSide.hits, ['/50%-off?q=%zz'])
+})
+
+test('a dropped connection is tried again', async t => {
+  let attempts = 0
+  const network = await createNetwork(t, {
+    publicHandler: (req, res) => {
+      if (++attempts === 1) return res.socket.destroy()
+      respondPublic(req, res)
+    },
+    internalHandler: respondSecret
+  })
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+
+  await got(`http://front.test:${network.port}/`, {
+    hooks: ROUTED_REQUEST.hooks,
+    retry: { limit: 1 }
+  })
+
+  t.is(attempts, 2)
+})
+
+test('a ping reaches a public name with the options of got', async t => {
+  const network = await createNetwork(t, {
+    publicHandler: respondPublic,
+    internalHandler: respondSecret
+  })
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+  const reachableUrl = createReachableUrl({ got, pingCache: undefined })
+  const url = `http://front.test:${network.port}/avatar.png`
+
+  t.deepEqual(await reachableUrl(url, withRoutedNetwork(got.gotOpts)), {
+    url,
+    statusCode: 200
+  })
+  t.deepEqual(network.publicSide.hits, ['/avatar.png'])
+})
+
+test('a ping redirected onto a reserved literal reports it', async t => {
+  const network = await createNetwork(t, {
+    publicHandler: (req, res) => {
+      res.writeHead(302, { location: 'http://127.0.0.1/admin' })
+      res.end()
+    },
+    internalHandler: respondSecret
+  })
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+  const reachableUrl = createReachableUrl({ got, pingCache: undefined })
+
+  const { statusCode, reservedAddress } = await reachableUrl(
+    `http://front.test:${network.port}/avatar.png`,
+    withRoutedNetwork(got.gotOpts)
+  )
+
+  t.is(statusCode, 404)
+  t.is(reservedAddress, '127.0.0.1')
+  t.deepEqual(network.internal.hits, [])
+})
+
+test('a ping reports a refusal that a hook of the caller rewrites', async t => {
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+  const reachableUrl = createReachableUrl({ got, pingCache: undefined })
+
+  const { reservedAddress } = await reachableUrl(
+    'http://127.0.0.1/avatar.png',
+    {
+      hooks: {
+        ...got.gotOpts.hooks,
+        beforeError: [() => new Error('request failed')]
+      }
+    }
+  )
+
+  t.is(reservedAddress, '127.0.0.1')
+})
+
+test('a ping given hooks of the caller still refuses a reserved address', async t => {
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+  const reachableUrl = createReachableUrl({ got, pingCache: undefined })
+
+  const { reservedAddress } = await reachableUrl(
+    'http://127.0.0.1/avatar.png',
+    {
+      hooks: { beforeRequest: [], beforeRedirect: [] }
+    }
+  )
+
+  t.is(reservedAddress, '127.0.0.1')
+})
+
+test('a page fetch given hooks of the caller still refuses a reserved address', async t => {
+  const network = await createNetwork(t, {
+    publicHandler: respondPublic,
+    internalHandler: respondSecret
+  })
+  const { cacheableLookup } = createRebindingLookup(REBINDING_NAME)
+  const got = createRealGot(cacheableLookup)
+  const getHTML = createHtmlGet({
+    createBrowser: () => ({
+      createContext: async () => ({ destroyContext: async () => {} })
+    }),
+    got
+  })
+
+  await getHTML(`http://rebind.test:${network.port}/`, {
+    timeout: 2000,
+    gotOpts: {
+      retry: { limit: 0 },
+      hooks: { beforeRequest: [routeConnection] }
+    }
+  })
+  await getHTML(`http://127.0.0.1:${network.port}/`, {
+    timeout: 2000,
+    gotOpts: { retry: { limit: 0 }, hooks: { beforeRequest: [] } }
+  })
+
+  t.deepEqual(network.publicSide.hits, ['/'])
   t.deepEqual(network.internal.hits, [])
 })
 

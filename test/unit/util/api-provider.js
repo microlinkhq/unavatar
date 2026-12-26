@@ -321,7 +321,7 @@ test('with the real got, response bodies are classified by status and shape', as
   t.teardown(() => server.close())
   const origin = `http://127.0.0.1:${server.address().port}`
 
-  const got = require('@kikobeats/got').extend({ dnsCache: false })
+  const got = require('got').default.extend({ dnsCache: false })
   const outcomes = {}
   const { createApiProvider } = require('../../../src/util/api-provider')({
     got,
@@ -863,6 +863,47 @@ test('with the real core got, tier hooks keep the reserved address guard', async
   )
 })
 
+test('with the real got, a json body is sent through the agent of the tier', async t => {
+  const http = require('http')
+  const received = []
+  const server = http.createServer(async (req, res) => {
+    const body = Buffer.concat(await req.toArray()).toString()
+    received.push([req.method, req.headers['content-type'], body])
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ avatar: AVATAR_URL }))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const agent = new http.Agent({ keepAlive: true })
+  t.teardown(() => {
+    agent.destroy()
+    server.close()
+  })
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got: require('got').default,
+    PROXY_TIMEOUT: 5000,
+    onFetch: ({ attempt }) =>
+      attempt({
+        tier: 'datacenter',
+        gotOpts: { agent: { http: agent }, timeout: 5000 }
+      })
+  })
+  const provider = createApiProvider({
+    name: 'local',
+    url: () => `http://127.0.0.1:${server.address().port}/graphql`,
+    resolve: async ({ providerUrl, request }) => {
+      const { body } = await request(providerUrl, {
+        method: 'POST',
+        json: { query: 'avatar' }
+      })
+      return body.avatar
+    }
+  })
+
+  t.is(await provider('input', context), AVATAR_URL)
+  t.deepEqual(received, [['POST', 'application/json', '{"query":"avatar"}']])
+  t.is(Object.keys(agent.freeSockets).length, 1)
+})
+
 test('with the real got, a tier hook can restore a header the proxy moved', async t => {
   const http = require('http')
   const server = http.createServer((req, res) => {
@@ -880,7 +921,7 @@ test('with the real got, a tier hook can restore a header the proxy moved', asyn
     return response
   }
   const { createApiProvider } = require('../../../src/util/api-provider')({
-    got: require('@kikobeats/got').extend({ dnsCache: false }),
+    got: require('got').default.extend({ dnsCache: false }),
     PROXY_TIMEOUT: 5000,
     onFetch: ({ attempt }) =>
       attempt({

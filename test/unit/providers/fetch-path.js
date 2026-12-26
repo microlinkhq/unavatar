@@ -12,7 +12,6 @@ const UTIL_DIR = path.join(ROOT, 'src/util')
 const { dependencies } = require(path.join(ROOT, 'package.json'))
 
 const FETCHING_MODULES = [
-  '@kikobeats/got',
   'bimi-url',
   'browserless',
   'got',
@@ -43,7 +42,6 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'get-og-image',
   'html-provider',
   'http-status',
-  'https-tls',
   'index',
   'ipaddr.js',
   'is-absolute-url',
@@ -58,9 +56,11 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'ms',
   'p-any',
   'p-timeout',
+  'merge-hooks',
   'parse-json',
   'parse-subdomain',
   're2',
+  'redact-error',
   'srcset',
   'ssrf-lookup',
   'stable-regex',
@@ -227,7 +227,7 @@ test('the guard recognises every way a provider can fetch on its own', t => {
   )
   t.true(
     fetchesOnItsOwn(
-      "const opts = { headers: { accept: '*/*' } }\nconst client = require('@kikobeats/got') /* load profile */"
+      "const opts = { headers: { accept: '*/*' } }\nconst client = require('got') /* load profile */"
     )
   )
   t.true(

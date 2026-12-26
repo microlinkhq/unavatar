@@ -24,19 +24,23 @@ test('reachable-url pings with merged got options and keeps url and statusCode',
   })
 
   t.deepEqual(value, { statusCode: 200, url: 'https://example.com' })
-  t.true(
-    ping.calledOnceWithExactly('https://example.com/avatar.png', {
-      timeout: 1234,
-      retry: { limit: 1 },
-      context: {}
-    })
-  )
+  t.true(ping.calledOnce)
+  const [url, { hooks, ...opts }] = ping.firstCall.args
+  t.is(url, 'https://example.com/avatar.png')
+  t.deepEqual(opts, { timeout: 1234, retry: { limit: 1 } })
+  t.deepEqual(Object.keys(hooks), ['beforeError'])
   t.true(reachableUrl.isReachable())
 })
 
+const createRefusal = hostname =>
+  Object.assign(new Error('refused'), {
+    code: 'ERESERVEDADDRESSRANGE',
+    cause: { hostname }
+  })
+
 test('reports the address a refused redirect was pointing at', async t => {
-  const ping = sinon.stub().callsFake(async (url, { context }) => {
-    context.reservedAddress = '127.0.0.1'
+  const ping = sinon.stub().callsFake(async (url, { hooks }) => {
+    hooks.beforeError[0](createRefusal('127.0.0.1'))
     return { statusCode: 302, url }
   })
 
@@ -88,26 +92,48 @@ test('a request that is not refused carries no reserved address', async t => {
   })
 })
 
-test('each call gets its own context', async t => {
-  const contexts = []
-  const ping = sinon.stub().callsFake(async (url, { context }) => {
-    contexts.push(context)
+test('a refusal is reported only to the call it belongs to', async t => {
+  const ping = sinon.stub().callsFake(async (url, { hooks }) => {
+    t.is(hooks.beforeError[1], beforeError[0])
+    if (url.includes('refused')) {
+      hooks.beforeError[0](createRefusal('127.0.0.1'))
+    }
     return { statusCode: 200, url }
   })
+  ping.isReachable = sinon.stub().returns(true)
+  const beforeError = [error => error]
+  const got = { gotOpts: { hooks: { beforeError } } }
 
+  const reachableUrl = proxyquire('../../../src/util/reachable-url', {
+    'reachable-url': ping
+  })({ got, pingCache: {} })
+
+  const [refused, reached] = await Promise.all([
+    reachableUrl('https://refused.example/avatar.png'),
+    reachableUrl('https://reached.example/avatar.png')
+  ])
+
+  t.is(refused.reservedAddress, '127.0.0.1')
+  t.is(reached.reservedAddress, undefined)
+  t.is(beforeError.length, 1)
+})
+
+test('an error that is not a refusal is left as it is', async t => {
+  const failure = Object.assign(new Error('reset'), { code: 'ECONNRESET' })
+  const ping = sinon.stub().callsFake(async (url, { hooks }) => {
+    t.is(hooks.beforeError[0](failure), failure)
+    return { statusCode: 404, url }
+  })
   ping.isReachable = sinon.stub().returns(true)
 
   const reachableUrl = proxyquire('../../../src/util/reachable-url', {
     'reachable-url': ping
   })({ got: { gotOpts: {} }, pingCache: {} })
 
-  await Promise.all([
-    reachableUrl('https://a.example/avatar.png'),
-    reachableUrl('https://b.example/avatar.png')
-  ])
-
-  t.is(contexts.length, 2)
-  t.not(contexts[0], contexts[1])
+  t.deepEqual(await reachableUrl('https://example.com/avatar.png'), {
+    statusCode: 404,
+    url: 'https://example.com/avatar.png'
+  })
 })
 
 test('a failed ping is not swallowed or cached', async t => {
