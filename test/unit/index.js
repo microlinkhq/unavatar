@@ -18,7 +18,6 @@ const proxyquireIndex = stubs =>
       itunesSearchCache: {}
     }),
     './util/cacheable-lookup': () => ({}),
-    './util/is-reserved-ip': () => ({}),
     './util/got': () => ({}),
     './util/reachable-url': () => ({}),
     './util/browserless': () => () => ({}),

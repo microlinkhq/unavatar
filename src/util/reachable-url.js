@@ -1,11 +1,11 @@
 'use strict'
 
+const { ReservedAddressRangeError } = require('@kikobeats/got-guard')
 const memoize = require('@keyvhq/memoize')
 const reachableUrl = require('reachable-url')
 const ms = require('ms')
 
 const mergeHooks = require('./merge-hooks')
-const { RESERVED_ADDRESS_CODE } = require('./is-reserved-ip')
 
 const RATE_LIMITED = 429
 const UNCACHED_STATUS_CODES = new Set([403, 408])
@@ -69,8 +69,8 @@ const unwrapUncached = error => {
 const watchRefusal = hooks => {
   const refusal = {}
   const recordRefusal = error => {
-    if (error.code === RESERVED_ADDRESS_CODE) {
-      refusal.reservedAddress = error.cause.hostname
+    if (error.code === ReservedAddressRangeError.CODE) {
+      refusal.reservedAddress = error.cause.url
     }
     return error
   }

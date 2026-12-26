@@ -1,5 +1,6 @@
 'use strict'
 
+const { ReservedAddressRangeError } = require('@kikobeats/got-guard')
 const { default: isAbsoluteUrl } = require('is-absolute-url')
 const dataUriRegex = require('data-uri-regex')
 const stableRegex = require('stable-regex')
@@ -8,7 +9,6 @@ const isEmail = require('is-email-like')
 const { default: pTimeout } = require('p-timeout')
 const pAny = require('p-any')
 
-const { RESERVED_ADDRESS_CODE } = require('../util/is-reserved-ip')
 const httpStatus = require('../util/http-status')
 const isIterable = require('../util/is-iterable')
 const ExtendableError = require('../util/error')
@@ -102,7 +102,7 @@ const factory = ({
       .then(getAvatarContent(provider))
       .catch(error => {
         isIterable.forEach(error, error => {
-          if (error.code === RESERVED_ADDRESS_CODE) {
+          if (error.code === ReservedAddressRangeError.CODE) {
             error.statusCode = httpStatus.FORBIDDEN
           }
           error.statusCode = error.statusCode ?? error.response?.statusCode

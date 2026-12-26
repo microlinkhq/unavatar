@@ -1,5 +1,6 @@
 'use strict'
 
+const { resolvesToReserved } = require('@kikobeats/got-guard')
 const { default: test } = require('ava')
 const sinon = require('sinon')
 const http = require('http')
@@ -11,7 +12,6 @@ const { default: CacheableLookup } = require('cacheable-lookup')
 const proxyquire = require('proxyquire').noCallThru().noPreserveCache()
 
 const createGot = require('../../../src/util/got')
-const createIsReservedIp = require('../../../src/util/is-reserved-ip')
 const createHtmlGet = require('../../../src/util/html-get')
 const createReachableUrl = require('../../../src/util/reachable-url')
 
@@ -103,11 +103,11 @@ test('a reserved literal is refused before any lookup, naming it', async t => {
     const error = await t.throwsAsync(
       reservedAddressHook({ url: new URL(url) }),
       {
-        message: `Refusing to request a reserved address: ${hostname}`,
+        message: `ERESERVEDADDRESSRANGE, The url \`${hostname}\` is not resolving to unicast IP address`,
         code: 'ERESERVEDADDRESSRANGE'
       }
     )
-    t.is(error.hostname, hostname)
+    t.is(error.url, hostname)
   }
   t.false(isReservedIp.called)
   t.false(lookup.called)
@@ -160,7 +160,7 @@ test('a hostname answering a reserved address is refused at connect time, naming
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
   t.is(addresses, undefined)
-  t.is(error.hostname, 'rebind.test')
+  t.is(error.url, 'rebind.test')
 })
 
 test('the connect lookup accepts the two-argument form', async t => {
@@ -189,7 +189,7 @@ test('a proxied request also checks the target name, since the proxy resolves it
   const error = await t.throwsAsync(reservedAddressHook(refused), {
     code: 'ERESERVEDADDRESSRANGE'
   })
-  t.is(error.hostname, 'metadata.internal')
+  t.is(error.url, 'metadata.internal')
 
   const allowed = { url: new URL('https://example.com/'), agent }
   await reservedAddressHook(allowed)
@@ -225,7 +225,7 @@ test('a unix socket path is refused before got turns it into a socketPath', asyn
     { code: 'ERESERVEDADDRESSRANGE' }
   )
 
-  t.is(error.hostname, 'unix')
+  t.is(error.url, 'unix')
   t.false(isReservedIp.called)
   t.false(lookup.called)
 })
@@ -275,7 +275,7 @@ const createRebindingLookup = answersByHost => {
 const createRealGot = cacheableLookup =>
   createGot({
     cacheableLookup,
-    isReservedIp: createIsReservedIp({ cacheableLookup })
+    isReservedIp: hostname => resolvesToReserved(hostname, cacheableLookup)
   })
 
 const ROUTES = {
@@ -439,7 +439,7 @@ test('a redirect onto a reserved literal is refused, naming it', async t => {
   )
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
-  t.is(error.cause.hostname, '169.254.169.254')
+  t.is(error.cause.url, '169.254.169.254')
   t.deepEqual(network.publicSide.hits, ['/'])
 })
 

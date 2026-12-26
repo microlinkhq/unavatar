@@ -1,9 +1,8 @@
 'use strict'
 
+const { rethrowRedacted } = require('@kikobeats/got-guard')
 const { default: got } = require('got')
 const Tangerine = require('tangerine')
-
-const { rethrowRedacted } = require('./redact-error')
 
 const client = got.extend({
   responseType: 'buffer',

@@ -35,7 +35,7 @@ test('reachable-url pings with merged got options and keeps url and statusCode',
 const createRefusal = hostname =>
   Object.assign(new Error('refused'), {
     code: 'ERESERVEDADDRESSRANGE',
-    cause: { hostname }
+    cause: { url: hostname }
   })
 
 test('reports the address a refused redirect was pointing at', async t => {

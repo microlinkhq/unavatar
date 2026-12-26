@@ -1,5 +1,6 @@
 'use strict'
 
+const { resolvesToReserved } = require('@kikobeats/got-guard')
 const DEFAULTS = require('./constant')
 
 module.exports = ({
@@ -30,7 +31,7 @@ module.exports = ({
     cache: cache.dnsCache,
     resolver: dnsResolver
   })
-  const isReservedIp = require('./util/is-reserved-ip')({ cacheableLookup })
+  const isReservedIp = hostname => resolvesToReserved(hostname, cacheableLookup)
   const got = require('./util/got')({ cacheableLookup, isReservedIp })
   const reachableUrl = require('./util/reachable-url')({
     got,

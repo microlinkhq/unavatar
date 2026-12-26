@@ -23,6 +23,7 @@ const FETCHING_MODULES = [
 
 const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   '@adraffy/ens-normalize',
+  '@kikobeats/got-guard',
   '@keyvhq/compress',
   '@keyvhq/core',
   '@keyvhq/memoize',
@@ -43,13 +44,11 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'html-provider',
   'http-status',
   'index',
-  'ipaddr.js',
   'is-absolute-url',
   'is-antibot',
   'is-email-like',
   'is-hash',
   'is-iterable',
-  'is-reserved-ip',
   'itunes-search',
   'keyv',
   'lodash',
@@ -60,9 +59,7 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'parse-json',
   'parse-subdomain',
   're2',
-  'redact-error',
   'srcset',
-  'ssrf-lookup',
   'stable-regex',
   'stringify',
   'tangerine',
@@ -105,7 +102,7 @@ const requireOf = names =>
   )
 
 const OWN_FETCH_CLIENTS = [
-  new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b`),
+  new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b(?!-)`),
   requireOf(FETCHING_MODULES),
   new RegExp(
     `require\\s*\\(\\s*${QUOTE}(?:node:)?(?:${NETWORK_BUILTINS.join(
