@@ -1,3 +1,17 @@
+## 4.0.0 (2026-12-26)
+
+### ⚠ BREAKING CHANGES
+
+* `unavatar.got` and `unavatar.got.gotOpts` are got 16.
+  `timeout` and `retry` have to be objects, `lookup` is `dnsLookup`, there is
+  no `request` option, unknown options throw, a buffer body is a Uint8Array,
+  and the promise has no `cancel()`. A refused reserved address is named in
+  `error.cause.hostname`, no longer in `options.context.reservedAddress`.
+
+### Features
+
+* move to got 16 ([#756](https://github.com/Kikobeats/unavatar/issues/756)) ([d5175a1](https://github.com/Kikobeats/unavatar/commit/d5175a187cff8cf403698402d160daa68ca46670))
+
 ## 3.74.9 (2026-12-25)
 
 ## 3.74.8 (2026-12-21)
