@@ -5,7 +5,7 @@ const { RESERVED_ADDRESS_CODE, isReservedAddress } = require('./is-reserved-ip')
 const createReservedAddressError = hostname =>
   Object.assign(
     new Error(`Refusing to request a reserved address: ${hostname}`),
-    { code: RESERVED_ADDRESS_CODE }
+    { code: RESERVED_ADDRESS_CODE, hostname }
   )
 
 const createNotFoundError = hostname =>

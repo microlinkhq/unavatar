@@ -4,6 +4,8 @@ const memoize = require('@keyvhq/memoize')
 const reachableUrl = require('reachable-url')
 const ms = require('ms')
 
+const { RESERVED_ADDRESS_CODE } = require('./is-reserved-ip')
+
 const RATE_LIMITED = 429
 const UNCACHED_STATUS_CODES = new Set([403, 408])
 const RATE_LIMIT_TTL_DEFAULT = ms('1m')
@@ -63,17 +65,29 @@ const unwrapUncached = error => {
   throw error
 }
 
+const watchRefusal = hooks => {
+  const refusal = {}
+  const recordRefusal = error => {
+    if (error.code === RESERVED_ADDRESS_CODE) {
+      refusal.reservedAddress = error.cause.hostname
+    }
+    return error
+  }
+  const beforeError = [...(hooks?.beforeError ?? []), recordRefusal]
+  return { refusal, hooks: { ...hooks, beforeError } }
+}
+
 module.exports = ({ got, pingCache }) => {
   const cachedPing = memoize(ping, pingCache, { ttl: value => value.ttl })
 
   const pingUrl = async (url, opts) => {
-    const context = {}
+    const gotOpts = { ...got.gotOpts, ...opts }
+    const { refusal, hooks } = watchRefusal(gotOpts.hooks)
     const { ttl, ...response } = await cachedPing(url, {
-      ...got.gotOpts,
-      ...opts,
-      context
+      ...gotOpts,
+      hooks
     }).catch(unwrapUncached)
-    const { reservedAddress } = context
+    const { reservedAddress } = refusal
 
     // reachable-url leaves the redirect hop as the status when a beforeRedirect
     // hook aborts, and the ping cache only memoizes {url, statusCode} — so a

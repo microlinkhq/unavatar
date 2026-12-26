@@ -2,7 +2,7 @@
 
 const { default: termImg } = require('term-img')
 const { STATUS_CODES } = require('http')
-const got = require('@kikobeats/got')
+const { default: got } = require('got')
 const mri = require('mri')
 
 module.exports = ({ baseUrl }) => {
@@ -189,11 +189,13 @@ output: ${imageUrl}
       if (body !== undefined) {
         console.error()
 
-        if (typeof body === 'object') {
+        const isBinary = body instanceof Uint8Array
+
+        if (typeof body === 'object' && !isBinary) {
           console.error(JSON.stringify(body, null, 2))
         } else {
-          const rawBody = Buffer.isBuffer(body)
-            ? body.toString('utf8')
+          const rawBody = isBinary
+            ? Buffer.from(body).toString('utf8')
             : String(body)
           try {
             console.error(JSON.stringify(JSON.parse(rawBody), null, 2))

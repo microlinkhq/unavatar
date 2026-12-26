@@ -1,0 +1,104 @@
+'use strict'
+
+const { default: test } = require('ava')
+const { execFile } = require('child_process')
+const http = require('http')
+const path = require('path')
+
+const ROOT = path.resolve(__dirname, '../..')
+
+const respondJson = (res, statusCode, body) => {
+  res.writeHead(statusCode, { 'content-type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
+
+const ROUTES = {
+  '/ping': (req, res) => respondJson(res, 200, 'pong'),
+  '/x/found': (req, res) =>
+    respondJson(res, 200, { url: `http://${req.headers.host}/avatar.png` }),
+  '/x/gone': (req, res) =>
+    respondJson(res, 200, { url: `http://${req.headers.host}/gone.png` }),
+  '/x/limited': (req, res) => respondJson(res, 429, { code: 'ERATE' }),
+  '/avatar.png': (req, res) => res.end(Buffer.from('89504e47', 'hex')),
+  '/gone.png': (req, res) => {
+    res.statusCode = 404
+    res.end('image is gone')
+  }
+}
+
+const runServer = async t => {
+  const requests = []
+  const server = http.createServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://localhost')
+    requests.push({ pathname, apiKey: req.headers['x-api-key'] })
+    ROUTES[pathname](req, res)
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.teardown(() => server.close())
+  return { requests, baseUrl: `http://127.0.0.1:${server.address().port}` }
+}
+
+const runCli = (baseUrl, ...args) =>
+  new Promise(resolve => {
+    const script = `require('./bin')({ baseUrl: '${baseUrl}' })`
+    const env = { ...process.env, TERM_PROGRAM: '', UNAVATAR_API_KEY: '' }
+    execFile(
+      process.execPath,
+      ['-e', script, '--', 'unavatar', ...args],
+      { cwd: ROOT, env },
+      (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stderr })
+    )
+  })
+
+test('ping prints the answer of the api', async t => {
+  const { baseUrl } = await runServer(t)
+  const { stderr } = await runCli(baseUrl, 'ping')
+  t.regex(stderr, /pong/)
+  t.regex(stderr, /HTTP\/1\.1 200 OK/)
+  t.regex(stderr, /TTFB: \d+ms/)
+})
+
+test('an avatar is downloaded and its url printed', async t => {
+  const { baseUrl, requests } = await runServer(t)
+  const { code, stderr } = await runCli(baseUrl, 'x/found', '--apiKey=sk_1')
+  t.is(code, 0)
+  t.true(stderr.includes(`output: ${baseUrl}/avatar.png`))
+  t.deepEqual(requests, [
+    { pathname: '/x/found', apiKey: 'sk_1' },
+    { pathname: '/avatar.png', apiKey: undefined }
+  ])
+})
+
+test('a failed answer prints its json body and exits with an error', async t => {
+  const { baseUrl } = await runServer(t)
+  const { code, stderr } = await runCli(baseUrl, 'x/limited', '--apiKey=sk_1')
+  t.is(code, 1)
+  t.regex(stderr, /"code": "ERATE"/)
+  t.regex(stderr, /HTTP\/1\.1 429 Too Many Requests/)
+})
+
+for (const [name, start] of [
+  ['refused', async t => ({ baseUrl: 'http://127.0.0.1:1' })],
+  ['answered with a failure', runServer]
+]) {
+  test(`a request ${name} does not print the api key`, async t => {
+    const { baseUrl } = await start(t)
+    const { code, stderr } = await runCli(
+      baseUrl,
+      'x/limited',
+      '--apiKey=S3CR3T',
+      '-H',
+      'authorization: S3CR3T'
+    )
+    t.is(code, 1)
+    t.regex(stderr, /Duration/)
+    t.notRegex(stderr, /S3CR3T/)
+  })
+}
+
+test('an image that cannot be downloaded prints its answer as text', async t => {
+  const { baseUrl } = await runServer(t)
+  const { code, stderr } = await runCli(baseUrl, 'x/gone')
+  t.is(code, 1)
+  t.regex(stderr, /image is gone/)
+})
