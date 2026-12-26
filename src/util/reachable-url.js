@@ -4,6 +4,7 @@ const memoize = require('@keyvhq/memoize')
 const reachableUrl = require('reachable-url')
 const ms = require('ms')
 
+const mergeHooks = require('./merge-hooks')
 const { RESERVED_ADDRESS_CODE } = require('./is-reserved-ip')
 
 const RATE_LIMITED = 429
@@ -73,18 +74,22 @@ const watchRefusal = hooks => {
     }
     return error
   }
-  const beforeError = [recordRefusal, ...(hooks?.beforeError ?? [])]
-  return { refusal, hooks: { ...hooks, beforeError } }
+  return {
+    refusal,
+    hooks: mergeHooks({ beforeError: [recordRefusal] }, hooks)
+  }
 }
 
 module.exports = ({ got, pingCache }) => {
   const cachedPing = memoize(ping, pingCache, { ttl: value => value.ttl })
 
   const pingUrl = async (url, opts) => {
-    const gotOpts = { ...got.gotOpts, ...opts }
-    const { refusal, hooks } = watchRefusal(gotOpts.hooks)
+    const { refusal, hooks } = watchRefusal(
+      mergeHooks(got.gotOpts?.hooks, opts?.hooks)
+    )
     const { ttl, ...response } = await cachedPing(url, {
-      ...gotOpts,
+      ...got.gotOpts,
+      ...opts,
       hooks
     }).catch(unwrapUncached)
     const { reservedAddress } = refusal

@@ -33,6 +33,7 @@ const hide = (error, property) => {
 }
 
 const redactError = error => {
+  if (error === null || error === undefined) return error
   const message = messageOf(error)
   if (message !== error.message) rewriteMessage(error, message)
   REQUEST_DETAILS.forEach(property => {

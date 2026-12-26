@@ -56,6 +56,7 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'ms',
   'p-any',
   'p-timeout',
+  'merge-hooks',
   'parse-json',
   'parse-subdomain',
   're2',

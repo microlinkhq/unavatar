@@ -624,6 +624,51 @@ test('a ping reports a refusal that a hook of the caller rewrites', async t => {
   t.is(reservedAddress, '127.0.0.1')
 })
 
+test('a ping given hooks of the caller still refuses a reserved address', async t => {
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+  const reachableUrl = createReachableUrl({ got, pingCache: undefined })
+
+  const { reservedAddress } = await reachableUrl(
+    'http://127.0.0.1/avatar.png',
+    {
+      hooks: { beforeRequest: [], beforeRedirect: [] }
+    }
+  )
+
+  t.is(reservedAddress, '127.0.0.1')
+})
+
+test('a page fetch given hooks of the caller still refuses a reserved address', async t => {
+  const network = await createNetwork(t, {
+    publicHandler: respondPublic,
+    internalHandler: respondSecret
+  })
+  const { cacheableLookup } = createRebindingLookup(REBINDING_NAME)
+  const got = createRealGot(cacheableLookup)
+  const getHTML = createHtmlGet({
+    createBrowser: () => ({
+      createContext: async () => ({ destroyContext: async () => {} })
+    }),
+    got
+  })
+
+  await getHTML(`http://rebind.test:${network.port}/`, {
+    timeout: 2000,
+    gotOpts: {
+      retry: { limit: 0 },
+      hooks: { beforeRequest: [routeConnection] }
+    }
+  })
+  await getHTML(`http://127.0.0.1:${network.port}/`, {
+    timeout: 2000,
+    gotOpts: { retry: { limit: 0 }, hooks: { beforeRequest: [] } }
+  })
+
+  t.deepEqual(network.publicSide.hits, ['/'])
+  t.deepEqual(network.internal.hits, [])
+})
+
 test('got util uses precomputed ua hints for top user agents', t => {
   const { got, uaHints } = buildGot()
   const userAgentHook = got.gotOpts.hooks.beforeRequest[1]

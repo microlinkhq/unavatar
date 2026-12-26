@@ -270,6 +270,11 @@ test('an error of a nameserver names no secret, even when it is aborted', async 
   namesNoSecret(t, refused)
 })
 
+test('a rejection without a reason is passed on as it is', t => {
+  t.is(redactError(null), null)
+  t.is(redactError(undefined), undefined)
+})
+
 test('an input got refuses is rejected, not thrown', async t => {
   const request = got(null)
   t.is((await failureOf(request)).name, 'RequestError')
