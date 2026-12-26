@@ -28,6 +28,7 @@ const ROUTES = {
     }),
   '/hostile.png': (req, res) => {
     res.statusCode = 404
+    res.setHeader('x-hostile', 'g\u009bh')
     res.end('a\tb\r\nc\rd\u001b[31me\u009bf')
   },
   '/hostile.json': (req, res) => respondJson(res, 404, { reason: 'a\u009bb' }),
@@ -120,6 +121,7 @@ test('a failed download cannot send control characters to the terminal', async t
   const { code, stderr } = await runCli(baseUrl, 'x/hostile')
   t.is(code, 1)
   t.true(stderr.includes('a\tb\r\nc\\x0dd\\x1b[31me\\x9bf'), stderr)
+  t.true(stderr.includes('\\x9bh'), stderr)
 })
 
 test('a failed download answering json is escaped too', async t => {

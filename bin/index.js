@@ -112,7 +112,9 @@ module.exports = ({ baseUrl }) => {
           .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
           .forEach(([key, value]) => {
             const paddedKey = key.toLowerCase().padEnd(maxHeaderLength)
-            console.error(`${paddedKey}: ${value}`)
+            console.error(
+              `${paddedKey}: ${escapeControlCharacters(`${value}`)}`
+            )
           })
       }
     }
