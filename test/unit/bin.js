@@ -32,18 +32,24 @@ const ROUTES = {
     res.end('a\tb\r\nc\rd\u001b[31me\u009bf')
   },
   '/hostile.json': (req, res) => respondJson(res, 404, { reason: 'a\u009bb' }),
+  '/x/hostile-answer': (req, res) =>
+    respondJson(res, 429, { reason: 'a\u009bb' }),
+  '/x/hostile-url': (req, res) =>
+    respondJson(res, 200, {
+      url: `http://${req.headers.host}/avatar.png?q=a\u009bb`
+    }),
   '/gone.png': (req, res) => {
     res.statusCode = 404
     res.end('image is gone')
   }
 }
 
-const runServer = async t => {
+const runServer = async (t, routes = ROUTES) => {
   const requests = []
   const server = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost')
     requests.push({ pathname, apiKey: req.headers['x-api-key'] })
-    ROUTES[pathname](req, res)
+    routes[pathname](req, res)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   t.teardown(() => server.close())
@@ -128,4 +134,26 @@ test('a failed download answering json is escaped too', async t => {
   const { baseUrl } = await runServer(t)
   const { stderr } = await runCli(baseUrl, 'x/hostile-json')
   t.true(stderr.includes('"reason": "a\\x9bb"'), stderr)
+})
+
+test('a failed answer of the api is escaped too', async t => {
+  const { baseUrl } = await runServer(t)
+  const { stderr } = await runCli(baseUrl, 'x/hostile-answer')
+  t.true(stderr.includes('"reason": "a\\x9bb"'), stderr)
+})
+
+test('the avatar url is printed without control characters', async t => {
+  const { baseUrl } = await runServer(t)
+  const { code, stderr } = await runCli(baseUrl, 'x/hostile-url')
+  t.is(code, 0)
+  t.true(stderr.includes(`output: ${baseUrl}/avatar.png?q=a\\x9bb`), stderr)
+  t.false(stderr.includes('\u009b'))
+})
+
+test('a ping answering text is printed without control characters', async t => {
+  const { baseUrl } = await runServer(t, {
+    '/ping': (req, res) => respondJson(res, 200, 'po\u009bng')
+  })
+  const { stderr } = await runCli(baseUrl, 'ping')
+  t.true(stderr.includes('po\\x9bng'), stderr)
 })

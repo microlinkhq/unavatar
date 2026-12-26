@@ -13,6 +13,19 @@ const escapeControlCharacters = text =>
     character => `\\x${character.codePointAt(0).toString(16).padStart(2, '0')}`
   )
 
+const formatBody = body => {
+  const isBinary = body instanceof Uint8Array
+  if (typeof body === 'object' && !isBinary) {
+    return JSON.stringify(body, null, 2)
+  }
+  const rawBody = isBinary ? Buffer.from(body).toString('utf8') : String(body)
+  try {
+    return JSON.stringify(JSON.parse(rawBody), null, 2)
+  } catch (_) {
+    return rawBody
+  }
+}
+
 module.exports = ({ baseUrl }) => {
   const { _, ...flags } = mri(process.argv.slice(2), {
     default: { apiKey: process.env.UNAVATAR_API_KEY },
@@ -147,7 +160,9 @@ module.exports = ({ baseUrl }) => {
       if (isPing) {
         console.error()
         console.error(`${apiUrl.toString()}\n`)
-        console.error(body)
+        console.error(
+          typeof body === 'string' ? escapeControlCharacters(body) : body
+        )
         logMeta()
         return
       }
@@ -159,7 +174,7 @@ module.exports = ({ baseUrl }) => {
 
       return got(body.url, { responseType: 'buffer' }).then(result => ({
         buffer: result.body,
-        imageUrl: body.url
+        imageUrl: escapeControlCharacters(body.url)
       }))
     })
     .then(image => {
@@ -201,25 +216,7 @@ output: ${imageUrl}
       const body = response?.body
       if (body !== undefined) {
         console.error()
-
-        const isBinary = body instanceof Uint8Array
-
-        if (typeof body === 'object' && !isBinary) {
-          console.error(JSON.stringify(body, null, 2))
-        } else {
-          const rawBody = isBinary
-            ? Buffer.from(body).toString('utf8')
-            : String(body)
-          try {
-            console.error(
-              escapeControlCharacters(
-                JSON.stringify(JSON.parse(rawBody), null, 2)
-              )
-            )
-          } catch (_) {
-            console.error(escapeControlCharacters(rawBody))
-          }
-        }
+        console.error(escapeControlCharacters(formatBody(body)))
       }
 
       logMeta()
