@@ -158,6 +158,60 @@ test('a body that .json() cannot parse names no secret', async t => {
   t.is(Buffer.from(await request.buffer()).toString(), '{nope')
 })
 
+test('no body shortcut of got names a secret when the body cannot be decoded', async t => {
+  const at = await runFailingServer(t)
+  const start = () =>
+    got(at('/invalid-json'), {
+      ...REQUEST_OPTIONS,
+      responseType: 'buffer',
+      encoding: 'unknown-encoding'
+    })
+  const request = start()
+  const shortcuts = Object.keys(request).filter(
+    name => !['on', 'once', 'off'].includes(name)
+  )
+  await request
+
+  t.true(shortcuts.includes('text'))
+  for (const name of shortcuts) {
+    const error = await failureOf(start()[name]())
+    if (error) namesNoSecret(t, error)
+  }
+})
+
+test('a body shortcut chained after another one names no secret', async t => {
+  const at = await runFailingServer(t)
+  const { responseType, ...options } = REQUEST_OPTIONS
+  const text = got(at('/invalid-json'), options).text()
+  t.is(await text, '{nope')
+  const error = await failureOf(text.json())
+  t.is(error.name, 'ParseError')
+  namesNoSecret(t, error)
+})
+
+test('the hooks of got redact for a client that only takes its options', async t => {
+  const at = await runFailingServer(t)
+  const { hooks } = got.gotOpts
+  const error = await failureOf(
+    vanillaGot(at('/status'), {
+      ...REQUEST_OPTIONS,
+      hooks: { ...hooks, beforeRequest: REQUEST_OPTIONS.hooks.beforeRequest }
+    })
+  )
+  t.is(error.response.statusCode, 403)
+  namesNoSecret(t, error)
+})
+
+test('an error without request details gains none', t => {
+  const error = redactError(new Error('plain', { cause: new Error('why') }))
+
+  for (const target of [error, error.cause]) {
+    for (const property of ['options', 'input', 'base']) {
+      t.false(Object.hasOwn(target, property), property)
+    }
+  }
+})
+
 test('a retry hook sees an error with no secret', async t => {
   const at = await runFailingServer(t)
   const seen = []

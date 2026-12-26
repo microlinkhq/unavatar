@@ -5,7 +5,7 @@ const { errorMonitor } = require('events')
 
 const REQUEST_DETAILS = ['options', 'input', 'base']
 
-const BODY_METHODS = ['json', 'text', 'buffer']
+const PARSING_METHODS = ['json', 'text']
 
 const PARSED_URL = / in "[^"]*"$/
 
@@ -50,7 +50,7 @@ const redactOnRejection = promise =>
   Object.assign(promise.catch(rethrowRedacted), promise)
 
 const redactParsingErrors = pending => {
-  BODY_METHODS.forEach(name => {
+  PARSING_METHODS.forEach(name => {
     const parse = pending[name]
     pending[name] = function (...args) {
       return redactOnRejection(parse.apply(this, args))

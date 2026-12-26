@@ -94,6 +94,7 @@ test('a request that is not refused carries no reserved address', async t => {
 
 test('a refusal is reported only to the call it belongs to', async t => {
   const ping = sinon.stub().callsFake(async (url, { hooks }) => {
+    t.is(hooks.beforeError[0], beforeError[0])
     if (url.includes('refused')) {
       hooks.beforeError.at(-1)(createRefusal('127.0.0.1'))
     }
