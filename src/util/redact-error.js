@@ -42,13 +42,18 @@ const redactError = error => {
   return error
 }
 
+const rethrowRedacted = error => {
+  throw redactError(error)
+}
+
+const redactOnRejection = promise =>
+  Object.assign(promise.catch(rethrowRedacted), promise)
+
 const redactParsingErrors = pending => {
   BODY_METHODS.forEach(name => {
     const parse = pending[name]
     pending[name] = function (...args) {
-      const body = parse.apply(this, args)
-      body.catch(redactError)
-      return body
+      return redactOnRejection(parse.apply(this, args))
     }
   })
 }
@@ -56,10 +61,10 @@ const redactParsingErrors = pending => {
 const redactBypassedErrors = (options, next) => {
   const pending = next(options)
   if (options.isStream) return pending.on(errorMonitor, redactError)
-  if (options.signal) pending.catch(redactError)
   redactParsingErrors(pending)
-  return pending
+  return pending.catch(rethrowRedacted)
 }
 
 module.exports = redactError
 module.exports.redactBypassedErrors = redactBypassedErrors
+module.exports.rethrowRedacted = rethrowRedacted

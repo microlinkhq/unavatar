@@ -3,7 +3,7 @@
 const { default: got } = require('got')
 const Tangerine = require('tangerine')
 
-const redactError = require('./redact-error')
+const { rethrowRedacted } = require('./redact-error')
 
 const client = got.extend({
   responseType: 'buffer',
@@ -13,10 +13,6 @@ const client = got.extend({
 
 const toBuffer = ({ buffer, byteOffset, byteLength }) =>
   Buffer.from(buffer, byteOffset, byteLength)
-
-const rethrowRedacted = error => {
-  throw redactError(error)
-}
 
 const request = async (url, options) => {
   const { statusCode, headers, body } = await client(url, options).catch(

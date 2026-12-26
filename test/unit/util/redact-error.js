@@ -4,12 +4,15 @@ const { default: vanillaGot } = require('got')
 const { default: test } = require('ava')
 const { PassThrough } = require('stream')
 const { inspect } = require('util')
+const { execFile } = require('child_process')
 const http = require('http')
+const path = require('path')
 
 const createDnsResolver = require('../../../src/util/dns-resolver')
 const redactError = require('../../../src/util/redact-error')
 const createGot = require('../../../src/util/got')
 
+const ROOT = path.resolve(__dirname, '../../..')
 const SECRET = 'S3CR3T'
 const LOOPBACK = { address: '127.0.0.1', family: 4 }
 
@@ -192,8 +195,13 @@ test('an error of a nameserver names no secret, even when it is aborted', async 
     server.closeAllConnections()
     server.close()
   })
-  const { request } = createDnsResolver({ DNS_TIMEOUT: 100, DNS_SERVERS: ['1.1.1.1'] })
-  const url = `http://127.0.0.1:${server.address().port}/dns-query?dns=${SECRET}`
+  const { request } = createDnsResolver({
+    DNS_TIMEOUT: 100,
+    DNS_SERVERS: ['1.1.1.1']
+  })
+  const url = `http://127.0.0.1:${
+    server.address().port
+  }/dns-query?dns=${SECRET}`
   const headers = { authorization: SECRET }
 
   const aborted = await failureOf(
@@ -201,9 +209,9 @@ test('an error of a nameserver names no secret, even when it is aborted', async 
   )
   namesNoSecret(t, aborted)
 
-  server.close()
-  server.closeAllConnections()
-  const refused = await failureOf(request(url, { headers }))
+  const refused = await failureOf(
+    request(`http://127.0.0.1:1/dns-query?dns=${SECRET}`, { headers })
+  )
   t.is(refused.code, 'ECONNREFUSED')
   namesNoSecret(t, refused)
 })
@@ -216,17 +224,34 @@ test('watching a stream for errors does not handle them for its owner', t => {
   t.is(stream.listenerCount('error'), 0)
 })
 
-test('a request with no signal keeps its rejection for its owner', t => {
-  const parse = async () => {}
-  const pending = Object.assign(Promise.resolve(), {
-    catch: () => t.fail('a handler was attached'),
-    json: parse,
-    text: parse,
-    buffer: parse
-  })
-
-  t.is(
-    redactError.redactBypassedErrors({}, () => pending),
-    pending
+const unhandledRejectionOf = call => {
+  const script = `
+    process.on('unhandledRejection', error => process.stdout.write(error.name))
+    const got = require('./src/util/got')({
+      cacheableLookup: { lookup: () => {} },
+      isReservedIp: async () => false
+    })
+    const url = 'http://127.0.0.1:1/'
+    const retry = { limit: 0 }
+    ${call}
+  `
+  return new Promise((resolve, reject) =>
+    execFile(process.execPath, ['-e', script], { cwd: ROOT }, (error, stdout) =>
+      error ? reject(error) : resolve(stdout)
+    )
   )
-})
+}
+
+for (const [name, call, expected] of [
+  ['a request', 'got(url, { retry })', 'RequestError'],
+  [
+    'an abortable request',
+    'got(url, { retry, signal: AbortSignal.abort() })',
+    'AbortError'
+  ],
+  ['a body shortcut', 'got(url, { retry }).json()', 'RequestError']
+]) {
+  test(`a rejection nobody handles is still reported for ${name}`, async t => {
+    t.is(await unhandledRejectionOf(call), expected)
+  })
+}

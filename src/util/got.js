@@ -44,8 +44,8 @@ const userAgentHook = options => {
   }
 }
 
-const isProxied = ({ agent, url }) =>
-  Boolean(agent?.[url.protocol.slice(0, -1)])
+const isProxied = ({ agent, url, http2 }) =>
+  Boolean(agent?.[url.protocol.slice(0, -1)] || (http2 && agent?.http2))
 
 module.exports = ({ cacheableLookup, isReservedIp }) => {
   const ssrfLookup = createSsrfLookup(cacheableLookup.lookup)

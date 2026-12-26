@@ -199,6 +199,22 @@ test('a proxied request also checks the target name, since the proxy resolves it
   t.false(lookup.called)
 })
 
+test('an http2 agent proxies an http2 request, so its target name is checked', async t => {
+  const { got, isReservedIp } = buildGotWithSpies({
+    isReservedIp: sinon.stub().resolves(true)
+  })
+  const options = {
+    url: new URL('https://metadata.internal/'),
+    agent: { http2: {} },
+    http2: true
+  }
+
+  await t.throwsAsync(got.gotOpts.hooks.beforeRequest[0](options), {
+    code: 'ERESERVEDADDRESSRANGE'
+  })
+  t.deepEqual(isReservedIp.args, [['metadata.internal']])
+})
+
 test('a unix socket path is refused before got turns it into a socketPath', async t => {
   const { got, isReservedIp, lookup } = buildGotWithSpies()
 
@@ -215,9 +231,13 @@ test('a unix socket path is refused before got turns it into a socketPath', asyn
 })
 
 for (const [name, agent] of [
-  ['the empty agents got sets by default', { http: undefined, https: undefined }],
+  [
+    'the empty agents got sets by default',
+    { http: undefined, https: undefined }
+  ],
   ['a disabled agent', { https: false }],
-  ['an agent of the other protocol', { http: {} }]
+  ['an agent of the other protocol', { http: {} }],
+  ['an http2 agent on a request without http2', { http2: {} }]
 ]) {
   test(`${name} is not treated as a proxy`, async t => {
     const { got, isReservedIp } = buildGotWithSpies()
@@ -328,7 +348,10 @@ test('a TTL 0 name that rebinds after the check connects to the address the chec
   const { cacheableLookup, addressesOf } = createRebindingLookup(REBINDING_NAME)
   const got = createRealGot(cacheableLookup)
 
-  const { body } = await got(`http://rebind.test:${network.port}/admin`, ROUTED_REQUEST)
+  const { body } = await got(
+    `http://rebind.test:${network.port}/admin`,
+    ROUTED_REQUEST
+  )
 
   t.true(body.includes('public-page'))
   t.deepEqual(addressesOf('rebind.test'), [PUBLIC_ADDRESS])
@@ -387,7 +410,10 @@ test('a redirect onto a rebinding name connects to the address the check saw', a
   const { cacheableLookup, addressesOf } = createRebindingLookup(REBINDING_NAME)
   const got = createRealGot(cacheableLookup)
 
-  const { body } = await got(`http://front.test:${network.port}/`, ROUTED_REQUEST)
+  const { body } = await got(
+    `http://front.test:${network.port}/`,
+    ROUTED_REQUEST
+  )
 
   t.true(body.includes('public-page'))
   t.deepEqual(network.publicSide.hits, ['/', '/admin'])
@@ -455,7 +481,9 @@ test('a unix socket url never reaches the socket', async t => {
 
   const url = `http://unix:${socketPath}:/containers/json`
 
-  await t.throwsAsync(got(url), { message: /`enableUnixSockets` is not enabled/ })
+  await t.throwsAsync(got(url), {
+    message: /`enableUnixSockets` is not enabled/
+  })
   await t.throwsAsync(got(url, { enableUnixSockets: true }), {
     code: 'ERESERVEDADDRESSRANGE'
   })
