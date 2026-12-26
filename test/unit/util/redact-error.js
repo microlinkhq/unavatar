@@ -270,10 +270,16 @@ test('an error of a nameserver names no secret, even when it is aborted', async 
   namesNoSecret(t, refused)
 })
 
+test('an input got refuses is rejected, not thrown', async t => {
+  const request = got(null)
+  t.is((await failureOf(request)).name, 'RequestError')
+  t.is((await streamFailureOf(got.stream(null))).name, 'RequestError')
+})
+
 test('watching a stream for errors does not handle them for its owner', t => {
   const stream = new PassThrough()
 
-  redactError.redactBypassedErrors({ isStream: true }, () => stream)
+  redactError.redactBypassedErrors({}, () => stream)
 
   t.is(stream.listenerCount('error'), 0)
 })

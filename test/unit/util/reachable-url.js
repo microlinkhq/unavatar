@@ -40,7 +40,7 @@ const createRefusal = hostname =>
 
 test('reports the address a refused redirect was pointing at', async t => {
   const ping = sinon.stub().callsFake(async (url, { hooks }) => {
-    hooks.beforeError.at(-1)(createRefusal('127.0.0.1'))
+    hooks.beforeError[0](createRefusal('127.0.0.1'))
     return { statusCode: 302, url }
   })
 
@@ -94,9 +94,9 @@ test('a request that is not refused carries no reserved address', async t => {
 
 test('a refusal is reported only to the call it belongs to', async t => {
   const ping = sinon.stub().callsFake(async (url, { hooks }) => {
-    t.is(hooks.beforeError[0], beforeError[0])
+    t.is(hooks.beforeError[1], beforeError[0])
     if (url.includes('refused')) {
-      hooks.beforeError.at(-1)(createRefusal('127.0.0.1'))
+      hooks.beforeError[0](createRefusal('127.0.0.1'))
     }
     return { statusCode: 200, url }
   })
@@ -121,7 +121,7 @@ test('a refusal is reported only to the call it belongs to', async t => {
 test('an error that is not a refusal is left as it is', async t => {
   const failure = Object.assign(new Error('reset'), { code: 'ECONNRESET' })
   const ping = sinon.stub().callsFake(async (url, { hooks }) => {
-    t.is(hooks.beforeError.at(-1)(failure), failure)
+    t.is(hooks.beforeError[0](failure), failure)
     return { statusCode: 404, url }
   })
   ping.isReachable = sinon.stub().returns(true)

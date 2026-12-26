@@ -5,6 +5,14 @@ const { STATUS_CODES } = require('http')
 const { default: got } = require('got')
 const mri = require('mri')
 
+const TERMINAL_CONTROL_CHARACTERS = /\r(?!\n)|[^\P{Cc}\t\n\r]/gu
+
+const escapeControlCharacters = text =>
+  text.replace(
+    TERMINAL_CONTROL_CHARACTERS,
+    character => `\\x${character.codePointAt(0).toString(16).padStart(2, '0')}`
+  )
+
 module.exports = ({ baseUrl }) => {
   const { _, ...flags } = mri(process.argv.slice(2), {
     default: { apiKey: process.env.UNAVATAR_API_KEY },
@@ -152,7 +160,10 @@ module.exports = ({ baseUrl }) => {
         imageUrl: body.url
       }))
     })
-    .then(({ buffer, imageUrl }) => {
+    .then(image => {
+      if (!image) return
+      const { buffer, imageUrl } = image
+
       console.error()
       try {
         console.error(
@@ -198,9 +209,13 @@ output: ${imageUrl}
             ? Buffer.from(body).toString('utf8')
             : String(body)
           try {
-            console.error(JSON.stringify(JSON.parse(rawBody), null, 2))
+            console.error(
+              escapeControlCharacters(
+                JSON.stringify(JSON.parse(rawBody), null, 2)
+              )
+            )
           } catch (_) {
-            console.error(rawBody)
+            console.error(escapeControlCharacters(rawBody))
           }
         }
       }

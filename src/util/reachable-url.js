@@ -73,7 +73,7 @@ const watchRefusal = hooks => {
     }
     return error
   }
-  const beforeError = [...(hooks?.beforeError ?? []), recordRefusal]
+  const beforeError = [recordRefusal, ...(hooks?.beforeError ?? [])]
   return { refusal, hooks: { ...hooks, beforeError } }
 }
 

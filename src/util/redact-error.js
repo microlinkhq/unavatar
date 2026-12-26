@@ -58,9 +58,11 @@ const redactParsingErrors = pending => {
   })
 }
 
+const isStream = pending => typeof pending.pipe === 'function'
+
 const redactBypassedErrors = (options, next) => {
   const pending = next(options)
-  if (options.isStream) return pending.on(errorMonitor, redactError)
+  if (isStream(pending)) return pending.on(errorMonitor, redactError)
   redactParsingErrors(pending)
   return pending.catch(rethrowRedacted)
 }

@@ -606,6 +606,24 @@ test('a ping redirected onto a reserved literal reports it', async t => {
   t.deepEqual(network.internal.hits, [])
 })
 
+test('a ping reports a refusal that a hook of the caller rewrites', async t => {
+  const { cacheableLookup } = createRebindingLookup({})
+  const got = createRealGot(cacheableLookup)
+  const reachableUrl = createReachableUrl({ got, pingCache: undefined })
+
+  const { reservedAddress } = await reachableUrl(
+    'http://127.0.0.1/avatar.png',
+    {
+      hooks: {
+        ...got.gotOpts.hooks,
+        beforeError: [() => new Error('request failed')]
+      }
+    }
+  )
+
+  t.is(reservedAddress, '127.0.0.1')
+})
+
 test('got util uses precomputed ua hints for top user agents', t => {
   const { got, uaHints } = buildGot()
   const userAgentHook = got.gotOpts.hooks.beforeRequest[1]
