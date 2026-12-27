@@ -1,3 +1,9 @@
+## 4.1.0 (2026-12-27)
+
+### Features
+
+* **github:** find a public email with one GraphQL request ([#758](https://github.com/Kikobeats/unavatar/issues/758)) ([774eaf9](https://github.com/Kikobeats/unavatar/commit/774eaf90fa6414ec9a21833d59134b4ab421262f))
+
 ## 4.0.1 (2026-12-27)
 
 ## 4.0.0 (2026-12-26)
