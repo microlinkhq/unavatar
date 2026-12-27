@@ -96,7 +96,9 @@ const createMissingEmails = githubSearchCache => {
 
   return {
     has: async email =>
-      (await withinCacheTimeout(githubSearchCache.get(toKey(email)))) === true,
+      (await withinCacheTimeout(
+        githubSearchCache.get(toKey(email)).catch(() => undefined)
+      )) === true,
     add: email => withinCacheTimeout(githubSearchCache.set(toKey(email), true))
   }
 }

@@ -888,6 +888,17 @@ test('github answers a tokenless lookup from a miss a token lookup remembered', 
   t.is(anonymous.outcome.value, NOT_FOUND)
 })
 
+test('github searches when the cached entry cannot be read', async t => {
+  const state = createAuthenticatedGithub(NOBODY_ANSWERS, {
+    store: { get: () => 'unreadable', set: () => {}, delete: () => {} }
+  })
+
+  await state.github(NOBODY_EMAIL)
+
+  t.is(state.outcome.value, NOT_FOUND)
+  t.deepEqual(state.requests, ['/graphql', '/search/commits'])
+})
+
 test('github searches when the cache never answers', async t => {
   const stall = () => new Promise(() => {})
   const state = createAuthenticatedGithub(NOBODY_ANSWERS, {
