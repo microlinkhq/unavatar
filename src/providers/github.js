@@ -1,6 +1,7 @@
 'use strict'
 
 const memoize = require('@keyvhq/memoize')
+const { createHash } = require('crypto')
 const { stringify } = require('querystring')
 const isEmail = require('is-email-like')
 
@@ -79,6 +80,16 @@ const createGetUser = githubSearchCache =>
       pendingGroup: (login, request) => request.tier
     }
   )
+
+const createMissingEmails = githubSearchCache => {
+  const toKey = email =>
+    `missing-email:${createHash('sha256').update(email).digest('hex')}`
+
+  return {
+    has: async email => (await githubSearchCache.get(toKey(email))) === true,
+    add: email => githubSearchCache.set(toKey(email), true)
+  }
+}
 
 const findProfiles = async ({ email, getUser, searchUsersByEmail }) => {
   // `searchUsersByEmail` returns lightweight candidate accounts (search items),
@@ -205,12 +216,15 @@ const factory = ({
   NOT_FOUND
 }) => {
   const getCachedUser = createGetUser(githubSearchCache)
+  const missingEmails = createMissingEmails(githubSearchCache)
 
   const emailProvider = createApiProvider({
     name: 'github',
     url: input => getSearchUsersUrl(normalizeValue(input)),
     resolve: async ({ input, request }) => {
       const email = normalizeValue(input)
+      if (await missingEmails.has(email)) return NOT_FOUND
+
       const {
         getUser,
         searchUsersByEmail,
@@ -238,7 +252,9 @@ const factory = ({
       if (userCommitMatch) return userCommitMatch
       if (organizationAvatarUrl) return organizationAvatarUrl
 
-      return isConclusive() ? NOT_FOUND : undefined
+      if (!isConclusive()) return undefined
+      await missingEmails.add(email)
+      return NOT_FOUND
     }
   })
 

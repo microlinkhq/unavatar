@@ -13,14 +13,11 @@ const factory = require('../../../src/providers/github')
 
 const ok = body => ({ statusCode: 200, body })
 
-const createGithub = (routeGot, onFetch) =>
+const createGithub = (routeGot, onFetch, store = new Map()) =>
   factory(
     createApiProviderCtx({
       constants: { AVATAR_SIZE },
-      githubSearchCache: new Keyv({
-        namespace: 'github-search-test',
-        store: new Map()
-      }),
+      githubSearchCache: new Keyv({ namespace: 'github-search-test', store }),
       got: async (url, opts) => {
         const response = await routeGot(url, opts)
         return 'statusCode' in response ? response : ok(response.body)
@@ -755,4 +752,72 @@ test('github with a token reports a refused GraphQL request as blocked', async t
   t.is(await state.github(KIKO_EMAIL), undefined)
   t.true(state.outcome.error.blocked)
   t.deepEqual(state.requests, ['/graphql'])
+})
+
+const NOBODY_EMAIL = 'nobody@example.test'
+
+const createCountedGithub = answerCommits => {
+  const store = new Map()
+  const state = Object.assign(captureOutcome(), { store, requests: 0 })
+  state.github = createGithub(
+    async url => {
+      state.requests++
+      if (url.includes('/search/users?')) return { body: { items: [] } }
+      if (url.includes('/search/commits?')) return answerCommits()
+      throw new Error(`Unexpected URL: ${url}`)
+    },
+    state.onFetch,
+    store
+  )
+  return state
+}
+
+test('github remembers an email nobody uses, whatever its case', async t => {
+  const state = createCountedGithub(() => ({ body: { items: [] } }))
+
+  await state.github(NOBODY_EMAIL)
+  const requests = state.requests
+  await state.github(NOBODY_EMAIL.toUpperCase())
+
+  t.is(state.outcome.value, NOT_FOUND)
+  t.is(state.requests, requests)
+})
+
+test('github remembers an email without storing it', async t => {
+  const state = createCountedGithub(() => ({ body: { items: [] } }))
+
+  await state.github(NOBODY_EMAIL)
+
+  const stored = JSON.stringify([...state.store])
+  t.is(state.store.size, 1)
+  t.false(stored.includes('nobody'))
+})
+
+for (const [name, answer] of [
+  ['refused', { statusCode: 403, body: { message: 'slow down' } }],
+  ['failed', { statusCode: 502, body: { message: 'bad gateway' } }],
+  ['incomplete', { body: { incomplete_results: true, items: [] } }]
+]) {
+  test(`github never remembers an email whose search was ${name}`, async t => {
+    const answers = [answer, { body: { items: [{ author: KIKO_PROFILE }] } }]
+    const state = createCountedGithub(() => answers.shift())
+
+    t.is(await state.github(NOBODY_EMAIL), undefined)
+    t.is(state.store.size, 0)
+    t.is(await state.github(NOBODY_EMAIL), KIKO_PROFILE.avatar_url)
+  })
+}
+
+test('github never remembers an email whose search was not sent', async t => {
+  const answers = [
+    () => {
+      throw new Error('skipped')
+    },
+    () => ({ body: { items: [{ author: KIKO_PROFILE }] } })
+  ]
+  const state = createCountedGithub(() => answers.shift()())
+
+  await state.github(NOBODY_EMAIL)
+  t.is(state.store.size, 0)
+  t.is(await state.github(NOBODY_EMAIL), KIKO_PROFILE.avatar_url)
 })
