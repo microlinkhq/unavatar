@@ -598,7 +598,7 @@ const createAuthenticatedGithub = answers => {
       if (pathname === '/graphql') state.graphql = opts
       const answer = answers[pathname]
       if (!answer) throw new Error(`Unexpected URL: ${url}`)
-      return answer
+      return typeof answer === 'function' ? answer(opts) : answer
     },
     async ({ attempt }) => {
       state.outcome = await captureAttempt({
@@ -613,6 +613,41 @@ const createAuthenticatedGithub = answers => {
 const graphql = (nodes, rest) => ({
   body: { data: { search: { nodes } }, ...rest }
 })
+
+const selectFields = (selection, source) =>
+  Object.fromEntries(
+    Array.from(
+      selection.matchAll(/(?:(\w+):\s*)?(\w+)/g),
+      ([, alias, field]) => [alias ?? field, source[field]]
+    )
+  )
+
+const graphqlSelecting = profile => opts => {
+  const { query } = opts.json
+  const source = {
+    ...profile,
+    __typename: profile.type,
+    avatarUrl: profile.avatar_url,
+    avatar_url: undefined,
+    type: undefined
+  }
+  const [, shared] = query.match(/nodes \{\s*([^.]*)\.\.\./)
+  const [, fragment] = query.match(
+    new RegExp(`on ${profile.type} \\{([^}]*)\\}`)
+  )
+  return graphql([selectFields(`${shared} ${fragment}`, source)])
+}
+
+for (const profile of [KIKO_PROFILE, MICROLINK_PROFILE]) {
+  test(`github with a token asks GraphQL for every field it reads from a ${profile.type}`, async t => {
+    const state = createAuthenticatedGithub({
+      '/graphql': graphqlSelecting(profile),
+      '/search/commits': { body: { items: [] } }
+    })
+
+    t.is(await state.github(profile.email), profile.avatar_url)
+  })
+}
 
 test('github with a token resolves a public email in one request', async t => {
   const state = createAuthenticatedGithub({
