@@ -837,6 +837,7 @@ for (const [name, answer] of [
 
 for (const [name, answer] of [
   ['errored', { body: { errors: [{ type: 'RATE_LIMITED' }] } }],
+  ['answered with an error status', { statusCode: 502, ...graphql([]) }],
   [
     'failed',
     () => {

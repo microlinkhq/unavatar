@@ -199,7 +199,7 @@ const createEmailLookup = ({ request, getCachedUser }) => {
   }
 
   const searchProfilesByEmail = async email => {
-    const { body } = await request(GRAPHQL_URL, {
+    const { statusCode, body } = await request(GRAPHQL_URL, {
       method: 'POST',
       json: { query: SEARCH_PROFILES_QUERY, variables: { email } }
     }).catch(error => {
@@ -207,7 +207,7 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       return {}
     })
     const profiles = body?.data?.search?.nodes
-    if (body?.errors || !profiles?.every(Boolean)) return
+    if (!isOk(statusCode) || body?.errors || !profiles?.every(Boolean)) return
     hasSeenPublicEmails = true
     return profiles
   }
