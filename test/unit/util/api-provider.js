@@ -618,6 +618,27 @@ test('per-request options can never undo the tier agent or its timeout', async t
   t.deepEqual(got.firstCall.args[1].timeout, { request: 4000 })
 })
 
+test('an authenticated attempt verifies the certificate, whatever the provider asks', async t => {
+  const { provider, got } = createProvider({
+    gotOpts: () => ({ https: { rejectUnauthorized: false } }),
+    onFetch: ({ attempt }) => attempt({ isAuthenticated: true })
+  })
+
+  await provider('kikobeats', context)
+
+  t.deepEqual(got.firstCall.args[1].https, { rejectUnauthorized: true })
+})
+
+test('an anonymous attempt keeps the certificate setting of the provider', async t => {
+  const { provider, got } = createProvider({
+    gotOpts: () => ({ https: { rejectUnauthorized: false } })
+  })
+
+  await provider('kikobeats', context)
+
+  t.deepEqual(got.firstCall.args[1].https, { rejectUnauthorized: false })
+})
+
 test('a 410 Gone is a definitive miss, never retried through a proxy', async t => {
   const { onFetch } = captureAttempt()
   const { provider } = createProvider({

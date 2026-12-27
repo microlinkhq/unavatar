@@ -7,9 +7,20 @@ const isEmail = require('is-email-like')
 const httpStatus = require('../util/http-status')
 
 const GITHUB_API_URL = 'https://api.github.com'
+const GRAPHQL_URL = `${GITHUB_API_URL}/graphql`
 const SEARCH_USERS_PER_PAGE = 10
 const SEARCH_COMMITS_PER_PAGE = 20
 const COMMIT_SEARCH_ACCEPT_HEADER = 'application/vnd.github+json'
+
+const SEARCH_PROFILES_QUERY = `query ($email: String!) {
+  search(type: USER, query: $email, first: ${SEARCH_USERS_PER_PAGE}) {
+    nodes {
+      type: __typename
+      ... on User { login email avatar_url: avatarUrl }
+      ... on Organization { login email avatar_url: avatarUrl }
+    }
+  }
+}`
 
 const normalizeValue = value =>
   typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -50,6 +61,8 @@ const getUserUrl = login =>
   `${GITHUB_API_URL}/users/${encodeURIComponent(login)}`
 
 const isOk = statusCode => statusCode < httpStatus.BAD_REQUEST
+const isRefusal = ({ blocked, statusCode }) =>
+  blocked && !(statusCode >= httpStatus.INTERNAL_SERVER_ERROR)
 
 const MISSING_PROFILE = null
 
@@ -67,11 +80,7 @@ const createGetUser = githubSearchCache =>
     }
   )
 
-const findExactPublicProfileMatches = async ({
-  email,
-  getUser,
-  searchUsersByEmail
-}) => {
+const findProfiles = async ({ email, getUser, searchUsersByEmail }) => {
   // `searchUsersByEmail` returns lightweight candidate accounts (search items),
   // so we use each login to fetch full profiles.
   const candidates = await searchUsersByEmail(email)
@@ -80,9 +89,18 @@ const findExactPublicProfileMatches = async ({
 
   // Candidate items don't include the public email field, so we hydrate each
   // login in parallel with /users/:login to validate exact matches.
-  const profiles = await Promise.all(
-    candidateLogins.map(login => getUser(login))
-  )
+  return Promise.all(candidateLogins.map(login => getUser(login)))
+}
+
+const findExactPublicProfileMatches = async ({
+  email,
+  getUser,
+  searchUsersByEmail,
+  searchProfilesByEmail
+}) => {
+  const profiles =
+    (await searchProfilesByEmail?.(email)) ??
+    (await findProfiles({ email, getUser, searchUsersByEmail }))
 
   let userAvatarUrl
   let organizationAvatarUrl
@@ -152,7 +170,20 @@ const createEmailLookup = ({ request, getCachedUser }) => {
     return []
   }
 
+  const searchProfilesByEmail = async email => {
+    const { body } = await request(GRAPHQL_URL, {
+      method: 'POST',
+      json: { query: SEARCH_PROFILES_QUERY, variables: { email } }
+    }).catch(error => {
+      if (isRefusal(error)) throw error
+      return {}
+    })
+    const profiles = body?.data?.search?.nodes
+    if (!body?.errors && profiles?.every(Boolean)) return profiles
+  }
+
   return {
+    ...(request.isAuthenticated && { searchProfilesByEmail }),
     searchUsersByEmail: email => fetchSearchItems(getSearchUsersUrl(email)),
     searchCommitsByEmail: email =>
       fetchSearchItems(getSearchCommitsUrl(email), {
@@ -183,6 +214,7 @@ const factory = ({
       const {
         getUser,
         searchUsersByEmail,
+        searchProfilesByEmail,
         searchCommitsByEmail,
         isConclusive
       } = createEmailLookup({ request, getCachedUser })
@@ -193,7 +225,8 @@ const factory = ({
         await findExactPublicProfileMatches({
           email,
           getUser,
-          searchUsersByEmail
+          searchUsersByEmail,
+          searchProfilesByEmail
         })
 
       if (userAvatarUrl) return userAvatarUrl

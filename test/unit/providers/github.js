@@ -562,7 +562,9 @@ test('github still resolves a match from an incomplete search', async t => {
         body: { incomplete_results: true, items: [{ login: 'Kikobeats' }] }
       }
     }
-    if (url.includes('/users/Kikobeats')) { return { statusCode: 200, body: KIKO_PROFILE } }
+    if (url.includes('/users/Kikobeats')) {
+      return { statusCode: 200, body: KIKO_PROFILE }
+    }
     return { statusCode: 200, body: { items: [] } }
   })
 
@@ -578,4 +580,179 @@ test('github reports a 404 search as conclusive', async t => {
 
   t.is(await github('josefrancisco.verdu@gmail.com'), undefined)
   t.is(state.outcome.value, NOT_FOUND)
+})
+
+const MICROLINK_PROFILE = {
+  login: 'microlinkhq',
+  type: 'Organization',
+  email: 'hello@microlink.io',
+  avatar_url: 'https://avatars.githubusercontent.com/u/29799436?v=4'
+}
+
+const createAuthenticatedGithub = answers => {
+  const state = { requests: [] }
+  state.github = createGithub(
+    async (url, opts) => {
+      const { pathname } = new URL(url)
+      state.requests.push(pathname)
+      if (pathname === '/graphql') state.graphql = opts
+      const answer = answers[pathname]
+      if (!answer) throw new Error(`Unexpected URL: ${url}`)
+      return typeof answer === 'function' ? answer(opts) : answer
+    },
+    async ({ attempt }) => {
+      state.outcome = await captureAttempt({
+        attempt: () => attempt({ isAuthenticated: true })
+      })
+      return state.outcome.value
+    }
+  )
+  return state
+}
+
+const graphql = (nodes, rest) => ({
+  body: { data: { search: { nodes } }, ...rest }
+})
+
+const selectFields = (selection, source) =>
+  Object.fromEntries(
+    Array.from(
+      selection.matchAll(/(?:(\w+):\s*)?(\w+)/g),
+      ([, alias, field]) => [alias ?? field, source[field]]
+    )
+  )
+
+const graphqlSelecting = profile => opts => {
+  const { query } = opts.json
+  const { type, avatar_url: avatarUrl, ...shared } = profile
+  const source = { ...shared, __typename: type, avatarUrl }
+  const [, common] = query.match(/nodes \{\s*([^.]*)\.\.\./)
+  const [, fragment] = query.match(
+    new RegExp(`on ${profile.type} \\{([^}]*)\\}`)
+  )
+  return graphql([selectFields(`${common} ${fragment}`, source)])
+}
+
+for (const profile of [KIKO_PROFILE, MICROLINK_PROFILE]) {
+  test(`github with a token asks GraphQL for every field it reads from a ${profile.type}`, async t => {
+    const state = createAuthenticatedGithub({
+      '/graphql': graphqlSelecting(profile),
+      '/search/commits': { body: { items: [] } }
+    })
+
+    t.is(await state.github(profile.email), profile.avatar_url)
+  })
+}
+
+test('github with a token resolves a public email in one request', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': graphql([
+      { ...KIKO_PROFILE, login: 'other', email: '' },
+      KIKO_PROFILE
+    ])
+  })
+
+  t.is(
+    await state.github('JoseFrancisco.Verdu@gmail.com'),
+    KIKO_PROFILE.avatar_url
+  )
+  t.deepEqual(state.requests, ['/graphql'])
+  t.is(state.graphql.method, 'POST')
+  t.deepEqual(state.graphql.json.variables, { email: KIKO_EMAIL })
+})
+
+test('github with a token still searches commits when no user shows the email', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': graphql([MICROLINK_PROFILE]),
+    '/search/commits': { body: { items: [{ author: KIKO_PROFILE }] } }
+  })
+
+  t.is(await state.github(MICROLINK_PROFILE.email), KIKO_PROFILE.avatar_url)
+  t.deepEqual(state.requests, ['/graphql', '/search/commits'])
+})
+
+test('github with a token reports an email nobody uses as not found', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': graphql([]),
+    '/search/commits': { body: { items: [] } }
+  })
+
+  t.is(await state.github('nobody@example.com'), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+for (const [label, answer] of [
+  [
+    'an organization refuses the token',
+    graphql([null], { errors: [{ type: 'FORBIDDEN' }] })
+  ],
+  [
+    'an organization hides its email behind an error',
+    graphql([{ ...MICROLINK_PROFILE, email: null }], {
+      errors: [{ type: 'FORBIDDEN' }]
+    })
+  ],
+  [
+    'GraphQL answers with errors only',
+    { body: { errors: [{ type: 'RATE_LIMITED' }] } }
+  ],
+  ['GraphQL is down', { statusCode: 502, body: { message: 'Bad Gateway' } }],
+  ['GraphQL leaves an account out without an error', graphql([null])],
+  [
+    'GraphQL answers with a gateway page',
+    () => {
+      throw Object.assign(new Error('Unexpected token <'), {
+        code: 'ERR_BODY_PARSE_FAILURE',
+        response: { statusCode: 502 }
+      })
+    }
+  ],
+  [
+    'the GraphQL request fails',
+    () => {
+      throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+    }
+  ]
+]) {
+  test(`github with a token uses the user search when ${label}`, async t => {
+    const state = createAuthenticatedGithub({
+      '/graphql': answer,
+      '/search/users': { body: { items: [{ login: 'microlinkhq' }] } },
+      '/users/microlinkhq': { body: MICROLINK_PROFILE },
+      '/search/commits': { body: { items: [] } }
+    })
+
+    t.is(
+      await state.github(MICROLINK_PROFILE.email),
+      MICROLINK_PROFILE.avatar_url
+    )
+  })
+}
+
+test('github with a token reports a GraphQL page that is not JSON as blocked', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': () => {
+      throw Object.assign(new Error('Unexpected token <'), {
+        code: 'ERR_BODY_PARSE_FAILURE',
+        response: { statusCode: 200 }
+      })
+    }
+  })
+
+  t.is(await state.github(KIKO_EMAIL), undefined)
+  t.true(state.outcome.error.blocked)
+  t.deepEqual(state.requests, ['/graphql'])
+})
+
+test('github with a token reports a refused GraphQL request as blocked', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': {
+      statusCode: 403,
+      body: { message: 'You have exceeded a secondary rate limit' }
+    }
+  })
+
+  t.is(await state.github(KIKO_EMAIL), undefined)
+  t.true(state.outcome.error.blocked)
+  t.deepEqual(state.requests, ['/graphql'])
 })

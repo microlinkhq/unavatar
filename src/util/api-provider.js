@@ -57,6 +57,8 @@ const ESCALATION_CONTRACT = {
   isStream: false
 }
 
+const VERIFY_CERTIFICATE = { https: { rejectUnauthorized: true } }
+
 const toTierGotOpts = ({ timeout, agent, hooks } = {}) => ({
   ...(agent && { agent }),
   hooks,
@@ -81,6 +83,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
     isBlocked,
     tier,
     tierGotOpts,
+    isAuthenticated,
     log,
     track
   }) => {
@@ -93,7 +96,8 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
           { responseType: 'json', parseJson: parseJson.strict },
           requestOpts,
           ESCALATION_CONTRACT,
-          toTierGotOpts(tierGotOpts)
+          toTierGotOpts(tierGotOpts),
+          isAuthenticated && VERIFY_CERTIFICATE
         )
       ).catch(error => {
         if (error.code === BODY_PARSE_FAILURE) {
@@ -136,6 +140,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
     }
 
     request.tier = tier
+    request.isAuthenticated = isAuthenticated
     return request
   }
 
@@ -173,7 +178,8 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
 
       const attempt = async ({
         tier = 'origin',
-        gotOpts: tierGotOpts
+        gotOpts: tierGotOpts,
+        isAuthenticated = false
       } = {}) => {
         const log = debug.duration({ provider: name, input, providerUrl, tier })
         let statusCode
@@ -183,6 +189,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
           isBlocked,
           tier,
           tierGotOpts,
+          isAuthenticated,
           log,
           track: code => {
             statusCode = code
