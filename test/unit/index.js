@@ -1,6 +1,7 @@
 'use strict'
 
 const { default: test } = require('ava')
+const path = require('path')
 const sinon = require('sinon')
 const proxyquire = require('proxyquire')
 
@@ -160,4 +161,36 @@ test.serial('onFetch wins when onFetchHTML is also passed', t => {
 
   t.is(seen.html, onFetch)
   t.is(seen.api, onFetch)
+})
+
+test.serial(
+  'isReservedIp resolves names through the cacheable lookup of the instance',
+  async t => {
+    const answers = {
+      'internal.test': [{ address: '10.0.0.1' }],
+      'public.test': [{ address: '1.1.1.1' }]
+    }
+    let isReservedIp
+
+    proxyquireIndex({
+      './util/cacheable-lookup': () => ({
+        lookupAsync: async hostname => answers[hostname]
+      }),
+      './util/got': options => {
+        isReservedIp = options.isReservedIp
+        return {}
+      }
+    })()
+
+    t.true(await isReservedIp('internal.test'))
+    t.false(await isReservedIp('public.test'))
+  }
+)
+
+test('every export of the package points at a file that exists', t => {
+  const { name, exports } = require('../../package.json')
+
+  for (const subpath of Object.keys(exports)) {
+    t.notThrows(() => require.resolve(path.posix.join(name, subpath)), subpath)
+  }
 })

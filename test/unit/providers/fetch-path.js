@@ -59,6 +59,7 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'parse-json',
   'parse-subdomain',
   're2',
+  'redact-error',
   'srcset',
   'stable-regex',
   'stringify',
@@ -102,7 +103,7 @@ const requireOf = names =>
   )
 
 const OWN_FETCH_CLIENTS = [
-  new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b(?!-)`),
+  new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b(?!-guard\\b)`),
   requireOf(FETCHING_MODULES),
   new RegExp(
     `require\\s*\\(\\s*${QUOTE}(?:node:)?(?:${NETWORK_BUILTINS.join(
@@ -185,6 +186,7 @@ test('every allowed exception still exists and still fetches on its own', t => {
 test('the guard recognises every way a provider can fetch on its own', t => {
   const snippets = [
     "const got = require('got')",
+    "const client = require('got-scraping')",
     'module.exports = ({ reachableUrl }) => reachableUrl(url)',
     'module.exports = ({ got }) => async input => got(getAvatarUrl(input))',
     "const ping = require('../util/reachable-url')",

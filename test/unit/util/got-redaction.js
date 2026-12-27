@@ -1,5 +1,6 @@
 'use strict'
 
+const redactError = require('@unavatar/core/redact-error')
 const { default: vanillaGot } = require('got')
 const { default: test } = require('ava')
 const { inspect } = require('util')
@@ -198,6 +199,27 @@ test('the hooks of got redact for a client that only takes its options', async t
   )
   t.is(error.response.statusCode, 403)
   namesNoSecret(t, error)
+})
+
+test('the redact-error export covers a got client outside this library', async t => {
+  const at = await runFailingServer(t)
+  const client = vanillaGot.extend({
+    handlers: [redactError.redactBypassedErrors],
+    hooks: { beforeRetry: [redactError], beforeError: [redactError] }
+  })
+
+  namesNoSecret(t, await failureOf(client(at('/status'), REQUEST_OPTIONS)))
+  namesNoSecret(t, await streamFailureOf(client.stream(at('/status'))))
+})
+
+test('got shows the secret without the redaction, which also covers a stack already read', async t => {
+  const at = await runFailingServer(t)
+  const error = await failureOf(vanillaGot(at('/status'), REQUEST_OPTIONS))
+  t.true(error.message.includes(SECRET))
+  t.true(inspect(error).includes('x-api-key'))
+  t.true(error.stack.includes(SECRET))
+  namesNoSecret(t, redactError(error))
+  t.throws(() => redactError.rethrowRedacted(error), { is: error })
 })
 
 test('a retry hook sees an error with no secret', async t => {
