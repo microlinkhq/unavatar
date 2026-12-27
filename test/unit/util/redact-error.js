@@ -209,7 +209,13 @@ test('the redact-error export covers a got client outside this library', async t
   })
 
   namesNoSecret(t, await failureOf(client(at('/status'), REQUEST_OPTIONS)))
-  namesNoSecret(t, await streamFailureOf(client.stream(at('/status'))))
+
+  const { responseType, ...streamOptions } = REQUEST_OPTIONS
+  const streamed = await streamFailureOf(
+    client.stream(at('/status'), streamOptions)
+  )
+  t.is(streamed.response.statusCode, 403)
+  namesNoSecret(t, streamed)
 })
 
 test('got shows the secret without the redaction, which also covers a stack already read', async t => {

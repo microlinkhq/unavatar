@@ -373,6 +373,7 @@ test('a name answering a private address is refused through got with its code', 
   )
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
+  t.is(error.cause.hostname, 'rebind.test')
   t.deepEqual(network.internal.hits, [])
 })
 
@@ -440,6 +441,7 @@ test('a redirect onto a reserved literal is refused, naming it', async t => {
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
   t.is(error.cause.url, '169.254.169.254')
+  t.is(error.cause.hostname, '169.254.169.254')
   t.deepEqual(network.publicSide.hits, ['/'])
 })
 

@@ -49,6 +49,13 @@ const userAgentHook = options => {
 const isProxied = ({ agent, url, http2 }) =>
   Boolean(agent?.[url.protocol.slice(0, -1)] || (http2 && agent?.http2))
 
+const keepRefusedHostname = error => {
+  if (error.code === ReservedAddressRangeError.CODE) {
+    error.cause.hostname = error.cause.url
+  }
+  return error
+}
+
 module.exports = ({ cacheableLookup, isReservedIp }) => {
   const guardedLookup = createLookup(cacheableLookup.lookup)
 
@@ -82,7 +89,7 @@ module.exports = ({ cacheableLookup, isReservedIp }) => {
       beforeRequest: [reservedAddressHook, userAgentHook],
       beforeRedirect: [reservedAddressHook],
       beforeRetry: [redactError],
-      beforeError: [redactError]
+      beforeError: [redactError, keepRefusedHostname]
     }
   }
 
