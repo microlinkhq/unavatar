@@ -57,6 +57,8 @@ const ESCALATION_CONTRACT = {
   isStream: false
 }
 
+const VERIFY_CERTIFICATE = { https: { rejectUnauthorized: true } }
+
 const toTierGotOpts = ({ timeout, agent, hooks } = {}) => ({
   ...(agent && { agent }),
   hooks,
@@ -94,7 +96,8 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
           { responseType: 'json', parseJson: parseJson.strict },
           requestOpts,
           ESCALATION_CONTRACT,
-          toTierGotOpts(tierGotOpts)
+          toTierGotOpts(tierGotOpts),
+          isAuthenticated && VERIFY_CERTIFICATE
         )
       ).catch(error => {
         if (error.code === BODY_PARSE_FAILURE) {
