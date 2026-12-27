@@ -591,7 +591,7 @@ const MICROLINK_PROFILE = {
   avatar_url: 'https://avatars.githubusercontent.com/u/29799436?v=4'
 }
 
-const createAuthenticatedGithub = (answers, cacheOptions) => {
+const createAuthenticatedGithub = (answers, cacheOptions, attemptOptions) => {
   const state = { requests: [] }
   state.github = createGithub(
     async (url, opts) => {
@@ -604,7 +604,7 @@ const createAuthenticatedGithub = (answers, cacheOptions) => {
     },
     async ({ attempt }) => {
       state.outcome = await captureAttempt({
-        attempt: () => attempt({ isAuthenticated: true })
+        attempt: () => attempt({ isAuthenticated: true, ...attemptOptions })
       })
       return state.outcome.value
     },
@@ -808,6 +808,8 @@ for (const [name, answer] of [
   ['refused', () => ({ statusCode: 403, body: { message: 'slow down' } })],
   ['failed', () => ({ statusCode: 502, body: { message: 'bad gateway' } })],
   ['incomplete', () => ({ body: { incomplete_results: true, items: [] } })],
+  ['answered as missing', () => ({ statusCode: 404, body: {} })],
+  ['answered as gone', () => ({ statusCode: 410, body: {} })],
   [
     'not sent',
     () => {
@@ -833,21 +835,69 @@ for (const [name, answer] of [
   })
 }
 
-test('github never remembers an email GraphQL could not answer', async t => {
-  const store = new Map()
-  const state = createAuthenticatedGithub(
-    {
-      '/graphql': { body: { errors: [{ type: 'RATE_LIMITED' }] } },
+for (const [name, answer] of [
+  ['errored', { body: { errors: [{ type: 'RATE_LIMITED' }] } }],
+  [
+    'failed',
+    () => {
+      throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+    }
+  ]
+]) {
+  test(`github searches again when GraphQL ${name} for an email nobody shows`, async t => {
+    const state = createAuthenticatedGithub({
+      '/graphql': answer,
       '/search/users': { body: { items: [] } },
       '/search/commits': NO_COMMITS
+    })
+
+    await state.github(NOBODY_EMAIL)
+    await state.github(NOBODY_EMAIL)
+
+    t.is(state.outcome.value, NOT_FOUND)
+    t.is(state.requests.length, 6)
+  })
+}
+
+test('github remembers a miss found through a proxy tier', async t => {
+  const state = createAuthenticatedGithub(NOBODY_ANSWERS, undefined, {
+    tier: 'datacenter'
+  })
+
+  await state.github(NOBODY_EMAIL)
+  await state.github(NOBODY_EMAIL)
+
+  t.is(state.requests.length, 2)
+})
+
+test('github answers a tokenless lookup from a miss a token lookup remembered', async t => {
+  const store = new Map()
+  const authenticated = createAuthenticatedGithub(NOBODY_ANSWERS, { store })
+  const anonymous = captureOutcome()
+  const anonymousGithub = createGithub(
+    async url => {
+      throw new Error(`Unexpected URL: ${url}`)
     },
+    anonymous.onFetch,
     { store }
   )
+
+  await authenticated.github(NOBODY_EMAIL)
+  await anonymousGithub(NOBODY_EMAIL)
+
+  t.is(anonymous.outcome.value, NOT_FOUND)
+})
+
+test('github searches when the cache never answers', async t => {
+  const stall = () => new Promise(() => {})
+  const state = createAuthenticatedGithub(NOBODY_ANSWERS, {
+    store: { get: stall, set: stall, delete: stall }
+  })
 
   await state.github(NOBODY_EMAIL)
 
   t.is(state.outcome.value, NOT_FOUND)
-  t.is(store.size, 0)
+  t.deepEqual(state.requests, ['/graphql', '/search/commits'])
 })
 
 test('github never remembers an email searched without a token', async t => {

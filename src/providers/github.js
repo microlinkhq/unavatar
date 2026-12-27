@@ -3,6 +3,7 @@
 const memoize = require('@keyvhq/memoize')
 const { createHash } = require('crypto')
 const { stringify } = require('querystring')
+const { default: pTimeout } = require('p-timeout')
 const isEmail = require('is-email-like')
 
 const httpStatus = require('../util/http-status')
@@ -81,13 +82,22 @@ const createGetUser = githubSearchCache =>
     }
   )
 
+const MISSING_EMAIL_CACHE_TIMEOUT = 100
+
+const withinCacheTimeout = operation =>
+  pTimeout(operation, {
+    milliseconds: MISSING_EMAIL_CACHE_TIMEOUT,
+    fallback: () => undefined
+  })
+
 const createMissingEmails = githubSearchCache => {
   const toKey = email =>
     `missing-email:${createHash('sha256').update(email).digest('hex')}`
 
   return {
-    has: async email => (await githubSearchCache.get(toKey(email))) === true,
-    add: email => githubSearchCache.set(toKey(email), true)
+    has: async email =>
+      (await withinCacheTimeout(githubSearchCache.get(toKey(email)))) === true,
+    add: email => withinCacheTimeout(githubSearchCache.set(toKey(email), true))
   }
 }
 
@@ -169,10 +179,14 @@ const findCommitConsensusMatch = async ({ email, searchCommitsByEmail }) => {
 const createEmailLookup = ({ request, getCachedUser }) => {
   let isConclusive = true
   let hasSeenPublicEmails = false
+  let hasMissedSearch = false
 
   const fetchSearchItems = async (url, options) => {
     const { statusCode, body } = await request(url, options)
-    if (httpStatus.isMissing(statusCode)) return []
+    if (httpStatus.isMissing(statusCode)) {
+      hasMissedSearch = true
+      return []
+    }
     const items = body?.items
     if (isOk(statusCode) && Array.isArray(items)) {
       if (body.incomplete_results === true) isConclusive = false
@@ -209,7 +223,7 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       return profile
     },
     isConclusive: () => isConclusive,
-    hasSeenPublicEmails: () => hasSeenPublicEmails
+    canRememberMiss: () => hasSeenPublicEmails && !hasMissedSearch
   }
 }
 
@@ -235,7 +249,7 @@ const factory = ({
         searchProfilesByEmail,
         searchCommitsByEmail,
         isConclusive,
-        hasSeenPublicEmails
+        canRememberMiss
       } = createEmailLookup({ request, getCachedUser })
 
       // Strategy: exact public user email -> user commit consensus ->
@@ -258,7 +272,7 @@ const factory = ({
       if (organizationAvatarUrl) return organizationAvatarUrl
 
       if (!isConclusive()) return undefined
-      if (hasSeenPublicEmails()) await missingEmails.add(email)
+      if (canRememberMiss()) await missingEmails.add(email)
       return NOT_FOUND
     }
   })
