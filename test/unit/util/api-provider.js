@@ -859,7 +859,7 @@ test('with the real core got, tier hooks keep the reserved address guard', async
   await provider('input', context)
   t.regex(
     String(outcome.error?.message),
-    /Refusing to request a reserved address/
+    /is not resolving to unicast IP address/
   )
 })
 

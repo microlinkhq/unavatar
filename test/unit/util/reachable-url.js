@@ -1,5 +1,6 @@
 'use strict'
 
+const { ReservedAddressRangeError } = require('@kikobeats/got-guard')
 const { default: test } = require('ava')
 const sinon = require('sinon')
 const proxyquire = require('proxyquire').noPreserveCache()
@@ -34,8 +35,8 @@ test('reachable-url pings with merged got options and keeps url and statusCode',
 
 const createRefusal = hostname =>
   Object.assign(new Error('refused'), {
-    code: 'ERESERVEDADDRESSRANGE',
-    cause: { hostname }
+    code: ReservedAddressRangeError.CODE,
+    cause: new ReservedAddressRangeError({ url: hostname })
   })
 
 test('reports the address a refused redirect was pointing at', async t => {

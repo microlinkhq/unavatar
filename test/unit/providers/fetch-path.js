@@ -23,6 +23,7 @@ const FETCHING_MODULES = [
 
 const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   '@adraffy/ens-normalize',
+  '@kikobeats/got-guard',
   '@keyvhq/compress',
   '@keyvhq/core',
   '@keyvhq/memoize',
@@ -43,13 +44,11 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   'html-provider',
   'http-status',
   'index',
-  'ipaddr.js',
   'is-absolute-url',
   'is-antibot',
   'is-email-like',
   'is-hash',
   'is-iterable',
-  'is-reserved-ip',
   'itunes-search',
   'keyv',
   'lodash',
@@ -62,7 +61,6 @@ const MODULES_THAT_NEVER_FETCH_FROM_A_PROVIDER = [
   're2',
   'redact-error',
   'srcset',
-  'ssrf-lookup',
   'stable-regex',
   'stringify',
   'tangerine',
@@ -105,7 +103,7 @@ const requireOf = names =>
   )
 
 const OWN_FETCH_CLIENTS = [
-  new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b`),
+  new RegExp(`\\b(?:${FETCHING_IDENTIFIERS.join('|')})\\b(?!-guard\\b)`),
   requireOf(FETCHING_MODULES),
   new RegExp(
     `require\\s*\\(\\s*${QUOTE}(?:node:)?(?:${NETWORK_BUILTINS.join(
@@ -188,6 +186,7 @@ test('every allowed exception still exists and still fetches on its own', t => {
 test('the guard recognises every way a provider can fetch on its own', t => {
   const snippets = [
     "const got = require('got')",
+    "const client = require('got-scraping')",
     'module.exports = ({ reachableUrl }) => reachableUrl(url)',
     'module.exports = ({ got }) => async input => got(getAvatarUrl(input))',
     "const ping = require('../util/reachable-url')",

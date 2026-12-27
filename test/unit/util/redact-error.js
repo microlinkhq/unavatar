@@ -1,15 +1,14 @@
 'use strict'
 
+const redactError = require('@unavatar/core/redact-error')
 const { default: vanillaGot } = require('got')
 const { default: test } = require('ava')
-const { PassThrough } = require('stream')
 const { inspect } = require('util')
 const { execFile } = require('child_process')
 const http = require('http')
 const path = require('path')
 
 const createDnsResolver = require('../../../src/util/dns-resolver')
-const redactError = require('../../../src/util/redact-error')
 const createGot = require('../../../src/util/got')
 
 const ROOT = path.resolve(__dirname, '../../..')
@@ -202,14 +201,31 @@ test('the hooks of got redact for a client that only takes its options', async t
   namesNoSecret(t, error)
 })
 
-test('an error without request details gains none', t => {
-  const error = redactError(new Error('plain', { cause: new Error('why') }))
+test('the redact-error export covers a got client outside this library', async t => {
+  const at = await runFailingServer(t)
+  const client = vanillaGot.extend({
+    handlers: [redactError.redactBypassedErrors],
+    hooks: { beforeRetry: [redactError], beforeError: [redactError] }
+  })
 
-  for (const target of [error, error.cause]) {
-    for (const property of ['options', 'input', 'base']) {
-      t.false(Object.hasOwn(target, property), property)
-    }
-  }
+  namesNoSecret(t, await failureOf(client(at('/status'), REQUEST_OPTIONS)))
+
+  const { responseType, ...streamOptions } = REQUEST_OPTIONS
+  const streamed = await streamFailureOf(
+    client.stream(at('/status'), streamOptions)
+  )
+  t.is(streamed.response.statusCode, 403)
+  namesNoSecret(t, streamed)
+})
+
+test('got shows the secret without the redaction, which also covers a stack already read', async t => {
+  const at = await runFailingServer(t)
+  const error = await failureOf(vanillaGot(at('/status'), REQUEST_OPTIONS))
+  t.true(error.message.includes(SECRET))
+  t.true(inspect(error).includes('x-api-key'))
+  t.true(error.stack.includes(SECRET))
+  namesNoSecret(t, redactError(error))
+  t.throws(() => redactError.rethrowRedacted(error), { is: error })
 })
 
 test('a retry hook sees an error with no secret', async t => {
@@ -228,15 +244,6 @@ test('a retry hook sees an error with no secret', async t => {
   )
   t.is(seen.length, 1)
   t.false(seen[0].includes(SECRET), seen[0])
-})
-
-test('got shows the secret without the redaction, which also covers a stack already read', async t => {
-  const at = await runFailingServer(t)
-  const error = await failureOf(vanillaGot(at('/status'), REQUEST_OPTIONS))
-  t.true(error.message.includes(SECRET))
-  t.true(inspect(error).includes('x-api-key'))
-  t.true(error.stack.includes(SECRET))
-  namesNoSecret(t, redactError(error))
 })
 
 test('an error of a nameserver names no secret, even when it is aborted', async t => {
@@ -270,23 +277,10 @@ test('an error of a nameserver names no secret, even when it is aborted', async 
   namesNoSecret(t, refused)
 })
 
-test('a rejection without a reason is passed on as it is', t => {
-  t.is(redactError(null), null)
-  t.is(redactError(undefined), undefined)
-})
-
 test('an input got refuses is rejected, not thrown', async t => {
   const request = got(null)
   t.is((await failureOf(request)).name, 'RequestError')
   t.is((await streamFailureOf(got.stream(null))).name, 'RequestError')
-})
-
-test('watching a stream for errors does not handle them for its owner', t => {
-  const stream = new PassThrough()
-
-  redactError.redactBypassedErrors({}, () => stream)
-
-  t.is(stream.listenerCount('error'), 0)
 })
 
 const unhandledRejectionOf = call => {

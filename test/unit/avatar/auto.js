@@ -1,5 +1,6 @@
 'use strict'
 
+const { ReservedAddressRangeError } = require('@kikobeats/got-guard')
 const { setTimeout } = require('node:timers/promises')
 const { default: test } = require('ava')
 const sinon = require('sinon')
@@ -584,10 +585,7 @@ test('refuses a cached redirect hop that lost the reserved-address signal', asyn
 })
 
 test('a provider refused by got surfaces as forbidden, not as a fatal error', async t => {
-  const refused = Object.assign(
-    new Error('Refusing to request a reserved address: 127.0.0.1'),
-    { code: 'ERESERVEDADDRESSRANGE' }
-  )
+  const refused = new ReservedAddressRangeError({ url: '127.0.0.1' })
   const provider = sinon.stub().rejects(refused)
   const reachableUrl = sinon.stub()
   reachableUrl.isReachable = sinon.stub().returns(true)

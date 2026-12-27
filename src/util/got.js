@@ -4,12 +4,14 @@ const { default: uniqueRandomArray } = require('unique-random-array')
 const uaHints = require('ua-hints')
 const { default: got } = require('got')
 
-const redactError = require('./redact-error')
-const { isReservedAddress, literalAddresses } = require('./is-reserved-ip')
 const {
-  createSsrfLookup,
-  createReservedAddressError
-} = require('./ssrf-lookup')
+  ReservedAddressRangeError,
+  createLookup,
+  isReserved,
+  literalAddresses,
+  redactBypassedErrors,
+  redactError
+} = require('@kikobeats/got-guard')
 
 const UNIX_SOCKET_HOSTNAME = 'unix'
 
@@ -47,30 +49,37 @@ const userAgentHook = options => {
 const isProxied = ({ agent, url, http2 }) =>
   Boolean(agent?.[url.protocol.slice(0, -1)] || (http2 && agent?.http2))
 
+const keepRefusedHostname = error => {
+  if (error.code === ReservedAddressRangeError.CODE) {
+    error.cause.hostname = error.cause.url
+  }
+  return error
+}
+
 module.exports = ({ cacheableLookup, isReservedIp }) => {
-  const ssrfLookup = createSsrfLookup(cacheableLookup.lookup)
+  const guardedLookup = createLookup(cacheableLookup.lookup)
 
   const reservedAddressHook = async options => {
     const hostname = options.url?.hostname
     if (!hostname) return
 
     if (hostname === UNIX_SOCKET_HOSTNAME) {
-      throw createReservedAddressError(hostname)
+      throw new ReservedAddressRangeError({ url: hostname })
     }
 
     const literals = literalAddresses(hostname)
     if (literals) {
-      if (literals.some(isReservedAddress)) {
-        throw createReservedAddressError(hostname)
+      if (literals.some(isReserved)) {
+        throw new ReservedAddressRangeError({ url: hostname })
       }
       return
     }
 
     if (isProxied(options) && (await isReservedIp(hostname))) {
-      throw createReservedAddressError(hostname)
+      throw new ReservedAddressRangeError({ url: hostname })
     }
 
-    options.dnsLookup = ssrfLookup
+    options.dnsLookup = guardedLookup
   }
 
   const gotOpts = {
@@ -80,12 +89,12 @@ module.exports = ({ cacheableLookup, isReservedIp }) => {
       beforeRequest: [reservedAddressHook, userAgentHook],
       beforeRedirect: [reservedAddressHook],
       beforeRetry: [redactError],
-      beforeError: [redactError]
+      beforeError: [redactError, keepRefusedHostname]
     }
   }
 
   const instance = got.extend(gotOpts, {
-    handlers: [redactError.redactBypassedErrors]
+    handlers: [redactBypassedErrors]
   })
   instance.gotOpts = gotOpts
 
