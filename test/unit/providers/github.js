@@ -771,10 +771,8 @@ const NOBODY_ANSWERS = {
 
 const inTurn =
   (...answers) =>
-    () => {
-      const answer = answers.shift()
-      return typeof answer === 'function' ? answer() : answer
-    }
+    () =>
+      answers.shift()()
 
 test('github remembers an email nobody uses, whatever its case', async t => {
   const state = createAuthenticatedGithub(NOBODY_ANSWERS)
@@ -807,9 +805,9 @@ test('github searches a remembered email again once the cache entry expires', as
 })
 
 for (const [name, answer] of [
-  ['refused', { statusCode: 403, body: { message: 'slow down' } }],
-  ['failed', { statusCode: 502, body: { message: 'bad gateway' } }],
-  ['incomplete', { body: { incomplete_results: true, items: [] } }],
+  ['refused', () => ({ statusCode: 403, body: { message: 'slow down' } })],
+  ['failed', () => ({ statusCode: 502, body: { message: 'bad gateway' } })],
+  ['incomplete', () => ({ body: { incomplete_results: true, items: [] } })],
   [
     'not sent',
     () => {
@@ -822,9 +820,9 @@ for (const [name, answer] of [
     const state = createAuthenticatedGithub(
       {
         '/graphql': graphql([]),
-        '/search/commits': inTurn(answer, {
+        '/search/commits': inTurn(answer, () => ({
           body: { items: [{ author: KIKO_PROFILE }] }
-        })
+        }))
       },
       { store }
     )
