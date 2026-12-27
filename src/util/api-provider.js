@@ -81,6 +81,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
     isBlocked,
     tier,
     tierGotOpts,
+    isAuthenticated,
     log,
     track
   }) => {
@@ -136,6 +137,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
     }
 
     request.tier = tier
+    request.isAuthenticated = isAuthenticated
     return request
   }
 
@@ -173,7 +175,8 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
 
       const attempt = async ({
         tier = 'origin',
-        gotOpts: tierGotOpts
+        gotOpts: tierGotOpts,
+        isAuthenticated = false
       } = {}) => {
         const log = debug.duration({ provider: name, input, providerUrl, tier })
         let statusCode
@@ -183,6 +186,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
           isBlocked,
           tier,
           tierGotOpts,
+          isAuthenticated,
           log,
           track: code => {
             statusCode = code
