@@ -699,6 +699,15 @@ for (const [label, answer] of [
   ['GraphQL is down', { statusCode: 502, body: { message: 'Bad Gateway' } }],
   ['GraphQL leaves an account out without an error', graphql([null])],
   [
+    'GraphQL answers with a gateway page',
+    () => {
+      throw Object.assign(new Error('Unexpected token <'), {
+        code: 'ERR_BODY_PARSE_FAILURE',
+        response: { statusCode: 502 }
+      })
+    }
+  ],
+  [
     'the GraphQL request fails',
     () => {
       throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
@@ -719,6 +728,21 @@ for (const [label, answer] of [
     )
   })
 }
+
+test('github with a token reports a GraphQL page that is not JSON as blocked', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': () => {
+      throw Object.assign(new Error('Unexpected token <'), {
+        code: 'ERR_BODY_PARSE_FAILURE',
+        response: { statusCode: 200 }
+      })
+    }
+  })
+
+  t.is(await state.github(KIKO_EMAIL), undefined)
+  t.true(state.outcome.error.blocked)
+  t.deepEqual(state.requests, ['/graphql'])
+})
 
 test('github with a token reports a refused GraphQL request as blocked', async t => {
   const state = createAuthenticatedGithub({

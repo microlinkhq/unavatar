@@ -61,6 +61,8 @@ const getUserUrl = login =>
   `${GITHUB_API_URL}/users/${encodeURIComponent(login)}`
 
 const isOk = statusCode => statusCode < httpStatus.BAD_REQUEST
+const isRefusal = ({ blocked, statusCode }) =>
+  blocked && !(statusCode >= httpStatus.INTERNAL_SERVER_ERROR)
 
 const MISSING_PROFILE = null
 
@@ -173,7 +175,7 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       method: 'POST',
       json: { query: SEARCH_PROFILES_QUERY, variables: { email } }
     }).catch(error => {
-      if (error.blocked) throw error
+      if (isRefusal(error)) throw error
       return {}
     })
     const profiles = body?.data?.search?.nodes
