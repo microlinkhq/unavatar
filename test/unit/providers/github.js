@@ -769,12 +769,12 @@ const NOBODY_ANSWERS = {
   '/search/commits': NO_COMMITS
 }
 
-const inTurn = (...answers) => {
-  return () => {
-    const answer = answers.shift()
-    return typeof answer === 'function' ? answer() : answer
-  }
-}
+const inTurn =
+  (...answers) =>
+    () => {
+      const answer = answers.shift()
+      return typeof answer === 'function' ? answer() : answer
+    }
 
 test('github remembers an email nobody uses, whatever its case', async t => {
   const state = createAuthenticatedGithub(NOBODY_ANSWERS)
