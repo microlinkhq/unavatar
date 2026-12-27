@@ -168,6 +168,7 @@ const findCommitConsensusMatch = async ({ email, searchCommitsByEmail }) => {
 
 const createEmailLookup = ({ request, getCachedUser }) => {
   let isConclusive = true
+  let hasSeenPublicEmails = false
 
   const fetchSearchItems = async (url, options) => {
     const { statusCode, body } = await request(url, options)
@@ -190,7 +191,9 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       return {}
     })
     const profiles = body?.data?.search?.nodes
-    if (!body?.errors && profiles?.every(Boolean)) return profiles
+    if (body?.errors || !profiles?.every(Boolean)) return
+    hasSeenPublicEmails = true
+    return profiles
   }
 
   return {
@@ -205,7 +208,8 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       if (profile === undefined) isConclusive = false
       return profile
     },
-    isConclusive: () => isConclusive
+    isConclusive: () => isConclusive,
+    hasSeenPublicEmails: () => hasSeenPublicEmails
   }
 }
 
@@ -230,7 +234,8 @@ const factory = ({
         searchUsersByEmail,
         searchProfilesByEmail,
         searchCommitsByEmail,
-        isConclusive
+        isConclusive,
+        hasSeenPublicEmails
       } = createEmailLookup({ request, getCachedUser })
 
       // Strategy: exact public user email -> user commit consensus ->
@@ -253,7 +258,7 @@ const factory = ({
       if (organizationAvatarUrl) return organizationAvatarUrl
 
       if (!isConclusive()) return undefined
-      await missingEmails.add(email)
+      if (hasSeenPublicEmails()) await missingEmails.add(email)
       return NOT_FOUND
     }
   })
