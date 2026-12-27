@@ -624,18 +624,13 @@ const selectFields = (selection, source) =>
 
 const graphqlSelecting = profile => opts => {
   const { query } = opts.json
-  const source = {
-    ...profile,
-    __typename: profile.type,
-    avatarUrl: profile.avatar_url,
-    avatar_url: undefined,
-    type: undefined
-  }
-  const [, shared] = query.match(/nodes \{\s*([^.]*)\.\.\./)
+  const { type, avatar_url: avatarUrl, ...shared } = profile
+  const source = { ...shared, __typename: type, avatarUrl }
+  const [, common] = query.match(/nodes \{\s*([^.]*)\.\.\./)
   const [, fragment] = query.match(
     new RegExp(`on ${profile.type} \\{([^}]*)\\}`)
   )
-  return graphql([selectFields(`${shared} ${fragment}`, source)])
+  return graphql([selectFields(`${common} ${fragment}`, source)])
 }
 
 for (const profile of [KIKO_PROFILE, MICROLINK_PROFILE]) {
