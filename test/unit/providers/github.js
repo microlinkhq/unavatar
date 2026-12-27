@@ -562,7 +562,9 @@ test('github still resolves a match from an incomplete search', async t => {
         body: { incomplete_results: true, items: [{ login: 'Kikobeats' }] }
       }
     }
-    if (url.includes('/users/Kikobeats')) { return { statusCode: 200, body: KIKO_PROFILE } }
+    if (url.includes('/users/Kikobeats')) {
+      return { statusCode: 200, body: KIKO_PROFILE }
+    }
     return { statusCode: 200, body: { items: [] } }
   })
 
@@ -608,7 +610,9 @@ const createAuthenticatedGithub = answers => {
   return state
 }
 
-const graphql = (nodes, rest) => ({ body: { data: { search: { nodes } }, ...rest } })
+const graphql = (nodes, rest) => ({
+  body: { data: { search: { nodes } }, ...rest }
+})
 
 test('github with a token resolves a public email in one request', async t => {
   const state = createAuthenticatedGithub({
@@ -651,6 +655,12 @@ for (const [label, answer] of [
   [
     'an organization refuses the token',
     graphql([null], { errors: [{ type: 'FORBIDDEN' }] })
+  ],
+  [
+    'an organization hides its email behind an error',
+    graphql([{ ...MICROLINK_PROFILE, email: null }], {
+      errors: [{ type: 'FORBIDDEN' }]
+    })
   ],
   [
     'GraphQL answers with errors only',

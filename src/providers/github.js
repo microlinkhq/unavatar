@@ -174,8 +174,7 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       json: { query: SEARCH_PROFILES_QUERY, variables: { email } }
     })
     const profiles = body?.data?.search?.nodes
-    // An organization that refuses the token leaves a null in its place.
-    if (Array.isArray(profiles) && profiles.every(Boolean)) return profiles
+    if (!body?.errors && Array.isArray(profiles)) return profiles
   }
 
   return {
