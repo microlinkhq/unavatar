@@ -173,8 +173,7 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       method: 'POST',
       json: { query: SEARCH_PROFILES_QUERY, variables: { email } }
     })
-    const profiles = body?.data?.search?.nodes
-    if (!body?.errors && Array.isArray(profiles)) return profiles
+    if (!body?.errors) return body?.data?.search?.nodes
   }
 
   return {
