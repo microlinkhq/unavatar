@@ -172,8 +172,12 @@ const createEmailLookup = ({ request, getCachedUser }) => {
     const { body } = await request(GRAPHQL_URL, {
       method: 'POST',
       json: { query: SEARCH_PROFILES_QUERY, variables: { email } }
+    }).catch(error => {
+      if (error.blocked) throw error
+      return {}
     })
-    if (!body?.errors) return body?.data?.search?.nodes
+    const profiles = body?.data?.search?.nodes
+    if (!body?.errors && profiles?.every(Boolean)) return profiles
   }
 
   return {

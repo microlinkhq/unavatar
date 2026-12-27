@@ -696,7 +696,14 @@ for (const [label, answer] of [
     'GraphQL answers with errors only',
     { body: { errors: [{ type: 'RATE_LIMITED' }] } }
   ],
-  ['GraphQL is down', { statusCode: 502, body: { message: 'Bad Gateway' } }]
+  ['GraphQL is down', { statusCode: 502, body: { message: 'Bad Gateway' } }],
+  ['GraphQL leaves an account out without an error', graphql([null])],
+  [
+    'the GraphQL request fails',
+    () => {
+      throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+    }
+  ]
 ]) {
   test(`github with a token uses the user search when ${label}`, async t => {
     const state = createAuthenticatedGithub({
