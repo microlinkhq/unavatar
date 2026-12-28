@@ -1,7 +1,9 @@
 'use strict'
 
 const memoize = require('@keyvhq/memoize')
+const { createHash } = require('crypto')
 const { stringify } = require('querystring')
+const { default: pTimeout } = require('p-timeout')
 const isEmail = require('is-email-like')
 
 const httpStatus = require('../util/http-status')
@@ -80,6 +82,27 @@ const createGetUser = githubSearchCache =>
     }
   )
 
+const MISSING_EMAIL_CACHE_TIMEOUT = 100
+
+const withinCacheTimeout = operation =>
+  pTimeout(operation, {
+    milliseconds: MISSING_EMAIL_CACHE_TIMEOUT,
+    fallback: () => undefined
+  })
+
+const createMissingEmails = githubSearchCache => {
+  const toKey = email =>
+    `missing-email:${createHash('sha256').update(email).digest('hex')}`
+
+  return {
+    has: async email =>
+      (await withinCacheTimeout(
+        githubSearchCache.get(toKey(email)).catch(() => undefined)
+      )) === true,
+    add: email => withinCacheTimeout(githubSearchCache.set(toKey(email), true))
+  }
+}
+
 const findProfiles = async ({ email, getUser, searchUsersByEmail }) => {
   // `searchUsersByEmail` returns lightweight candidate accounts (search items),
   // so we use each login to fetch full profiles.
@@ -157,10 +180,15 @@ const findCommitConsensusMatch = async ({ email, searchCommitsByEmail }) => {
 
 const createEmailLookup = ({ request, getCachedUser }) => {
   let isConclusive = true
+  let hasSeenPublicEmails = false
+  let hasMissedSearch = false
 
   const fetchSearchItems = async (url, options) => {
     const { statusCode, body } = await request(url, options)
-    if (httpStatus.isMissing(statusCode)) return []
+    if (httpStatus.isMissing(statusCode)) {
+      hasMissedSearch = true
+      return []
+    }
     const items = body?.items
     if (isOk(statusCode) && Array.isArray(items)) {
       if (body.incomplete_results === true) isConclusive = false
@@ -171,7 +199,7 @@ const createEmailLookup = ({ request, getCachedUser }) => {
   }
 
   const searchProfilesByEmail = async email => {
-    const { body } = await request(GRAPHQL_URL, {
+    const { statusCode, body } = await request(GRAPHQL_URL, {
       method: 'POST',
       json: { query: SEARCH_PROFILES_QUERY, variables: { email } }
     }).catch(error => {
@@ -179,7 +207,9 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       return {}
     })
     const profiles = body?.data?.search?.nodes
-    if (!body?.errors && profiles?.every(Boolean)) return profiles
+    if (!isOk(statusCode) || body?.errors || !profiles?.every(Boolean)) return
+    hasSeenPublicEmails = true
+    return profiles
   }
 
   return {
@@ -194,7 +224,8 @@ const createEmailLookup = ({ request, getCachedUser }) => {
       if (profile === undefined) isConclusive = false
       return profile
     },
-    isConclusive: () => isConclusive
+    isConclusive: () => isConclusive,
+    canRememberMiss: () => hasSeenPublicEmails && !hasMissedSearch
   }
 }
 
@@ -205,18 +236,22 @@ const factory = ({
   NOT_FOUND
 }) => {
   const getCachedUser = createGetUser(githubSearchCache)
+  const missingEmails = createMissingEmails(githubSearchCache)
 
   const emailProvider = createApiProvider({
     name: 'github',
     url: input => getSearchUsersUrl(normalizeValue(input)),
     resolve: async ({ input, request }) => {
       const email = normalizeValue(input)
+      if (await missingEmails.has(email)) return NOT_FOUND
+
       const {
         getUser,
         searchUsersByEmail,
         searchProfilesByEmail,
         searchCommitsByEmail,
-        isConclusive
+        isConclusive,
+        canRememberMiss
       } = createEmailLookup({ request, getCachedUser })
 
       // Strategy: exact public user email -> user commit consensus ->
@@ -238,7 +273,9 @@ const factory = ({
       if (userCommitMatch) return userCommitMatch
       if (organizationAvatarUrl) return organizationAvatarUrl
 
-      return isConclusive() ? NOT_FOUND : undefined
+      if (!isConclusive()) return undefined
+      if (canRememberMiss()) await missingEmails.add(email)
+      return NOT_FOUND
     }
   })
 
