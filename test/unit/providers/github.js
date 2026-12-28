@@ -612,7 +612,7 @@ const createAuthenticatedGithub = (answers, cacheOptions, attemptOptions) => {
           `${origin}${pathname}`,
           searchParams.get('email')
         ])
-        state.accountCheckTimeout = opts.timeout
+        state.accountCheckOpts = opts
         const answer = answers[pathname] ?? emailAvatar('"a-picture"')
         return typeof answer === 'function' ? answer(opts) : answer
       }
@@ -965,7 +965,21 @@ test('github skips the commit search and remembers an email with no account', as
   t.deepEqual(state.accountChecks, [
     ['HEAD', 'https://avatars.githubusercontent.com/u/e', 'a+b@example.com']
   ])
-  t.deepEqual(state.accountCheckTimeout, { request: 1000 })
+  t.deepEqual(state.accountCheckOpts.timeout, { request: 1000 })
+})
+
+test('github keeps the timeout and hooks of the attempt off the account check', async t => {
+  const attemptHook = () => {}
+  const state = createAuthenticatedGithub(NOBODY_ANSWERS, undefined, {
+    gotOpts: { timeout: 8000, hooks: { beforeRequest: [attemptHook] } }
+  })
+
+  await state.github(NOBODY_EMAIL)
+
+  t.deepEqual(state.accountCheckOpts.timeout, { request: 1000 })
+  t.false(
+    Boolean(state.accountCheckOpts.hooks?.beforeRequest?.includes(attemptHook))
+  )
 })
 
 test('github keeps the organization that shows an email with no account', async t => {

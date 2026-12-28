@@ -87,7 +87,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
     log,
     track
   }) => {
-    async function request (requestUrl, requestOpts) {
+    async function request (requestUrl, requestOpts, { skipTierGotOpts } = {}) {
       const response = await got(
         requestUrl,
         mergeGotOpts(
@@ -96,7 +96,7 @@ module.exports = ({ got, PROXY_TIMEOUT, onFetch }) => {
           { responseType: 'json', parseJson: parseJson.strict },
           requestOpts,
           ESCALATION_CONTRACT,
-          toTierGotOpts(tierGotOpts),
+          !skipTierGotOpts && toTierGotOpts(tierGotOpts),
           isAuthenticated && VERIFY_CERTIFICATE
         )
       ).catch(error => {

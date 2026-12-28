@@ -223,10 +223,11 @@ const createEmailLookup = ({ request, getCachedUser }) => {
   // rules out the people a commit search would find.
   const hasNoPersonalAccount = async email => {
     if (request.tier !== DIRECT_TIER) return false
-    const { statusCode, headers } = await request(getEmailAvatarUrl(email), {
-      method: 'HEAD',
-      timeout: { request: EMAIL_AVATAR_TIMEOUT }
-    }).catch(() => ({}))
+    const { statusCode, headers } = await request(
+      getEmailAvatarUrl(email),
+      { method: 'HEAD', timeout: { request: EMAIL_AVATAR_TIMEOUT } },
+      { skipTierGotOpts: true }
+    ).catch(() => ({}))
     return statusCode === httpStatus.OK && headers?.etag === NO_ACCOUNT_ETAG
   }
 
