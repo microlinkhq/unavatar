@@ -977,9 +977,7 @@ test('github keeps the timeout and hooks of the attempt off the account check', 
   await state.github(NOBODY_EMAIL)
 
   t.deepEqual(state.accountCheckOpts.timeout, { request: 1000 })
-  t.false(
-    Boolean(state.accountCheckOpts.hooks?.beforeRequest?.includes(attemptHook))
-  )
+  t.falsy(state.accountCheckOpts.hooks?.beforeRequest?.includes(attemptHook))
 })
 
 test('github keeps the organization that shows an email with no account', async t => {
