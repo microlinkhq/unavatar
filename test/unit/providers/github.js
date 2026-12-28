@@ -591,11 +591,27 @@ const MICROLINK_PROFILE = {
   avatar_url: 'https://avatars.githubusercontent.com/u/29799436?v=4'
 }
 
+const EMAIL_AVATAR_PATH = '/u/e'
+const NO_ACCOUNT_ETAG =
+  '"6fc333308ecddc5d9d3c67b9df7f74161551c2cfa5f7229eb1286693ed377401"'
+
+const emailAvatar = (etag, statusCode = 200) => ({
+  statusCode,
+  headers: { etag },
+  body: ''
+})
+
 const createAuthenticatedGithub = (answers, cacheOptions, attemptOptions) => {
-  const state = { requests: [] }
+  const state = { requests: [], accountChecks: [] }
   state.github = createGithub(
     async (url, opts) => {
-      const { pathname } = new URL(url)
+      const { pathname, searchParams } = new URL(url)
+      if (pathname === EMAIL_AVATAR_PATH) {
+        state.accountChecks.push([opts.method, searchParams.get('email')])
+        state.accountCheckTimeout = opts.timeout
+        const answer = answers[pathname] ?? emailAvatar('"a-picture"')
+        return typeof answer === 'function' ? answer(opts) : answer
+      }
       state.requests.push(pathname)
       if (pathname === '/graphql') state.graphql = opts
       const answer = answers[pathname]
@@ -929,4 +945,85 @@ test('github never remembers an email searched without a token', async t => {
 
   t.is(anonymous.outcome.value, NOT_FOUND)
   t.is(await authenticated.github(KIKO_EMAIL), KIKO_PROFILE.avatar_url)
+})
+
+test('github skips the commit search and remembers an email with no account', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': graphql([]),
+    [EMAIL_AVATAR_PATH]: emailAvatar(NO_ACCOUNT_ETAG)
+  })
+
+  await state.github('a+b@example.com')
+  await state.github('a+b@example.com')
+
+  t.is(state.outcome.value, NOT_FOUND)
+  t.deepEqual(state.requests, ['/graphql'])
+  t.deepEqual(state.accountChecks, [['HEAD', 'a+b@example.com']])
+  t.deepEqual(state.accountCheckTimeout, { request: 1000 })
+})
+
+test('github keeps the organization that shows an email with no account', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': graphql([MICROLINK_PROFILE]),
+    [EMAIL_AVATAR_PATH]: emailAvatar(NO_ACCOUNT_ETAG)
+  })
+
+  t.is(
+    await state.github(MICROLINK_PROFILE.email),
+    MICROLINK_PROFILE.avatar_url
+  )
+})
+
+test('github never answers with an account that no public search links to the email', async t => {
+  const state = createAuthenticatedGithub({
+    ...NOBODY_ANSWERS,
+    [EMAIL_AVATAR_PATH]: emailAvatar('"a-picture"')
+  })
+
+  t.is(await state.github(NOBODY_EMAIL), undefined)
+  t.is(state.outcome.value, NOT_FOUND)
+})
+
+test('github does not check the account of an email a person shows', async t => {
+  const state = createAuthenticatedGithub({
+    '/graphql': graphql([KIKO_PROFILE])
+  })
+
+  t.is(await state.github(KIKO_EMAIL), KIKO_PROFILE.avatar_url)
+  t.deepEqual(state.accountChecks, [])
+})
+
+for (const [name, answer] of [
+  ['answers another picture', emailAvatar('"another-picture"')],
+  ['answers without an etag', emailAvatar(undefined)],
+  ['is gone', emailAvatar(NO_ACCOUNT_ETAG, 404)],
+  ['is refused', emailAvatar(NO_ACCOUNT_ETAG, 429)],
+  ['fails', emailAvatar(NO_ACCOUNT_ETAG, 502)],
+  [
+    'times out',
+    () => {
+      throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })
+    }
+  ]
+]) {
+  test(`github searches commits when the account check ${name}`, async t => {
+    const state = createAuthenticatedGithub({
+      '/graphql': graphql([]),
+      [EMAIL_AVATAR_PATH]: answer,
+      '/search/commits': { body: { items: [{ author: KIKO_PROFILE }] } }
+    })
+
+    t.is(await state.github(KIKO_EMAIL), KIKO_PROFILE.avatar_url)
+  })
+}
+
+test('github does not spend a proxy request on the account check', async t => {
+  const state = createAuthenticatedGithub(NOBODY_ANSWERS, undefined, {
+    tier: 'datacenter'
+  })
+
+  await state.github(NOBODY_EMAIL)
+
+  t.deepEqual(state.accountChecks, [])
+  t.deepEqual(state.requests, ['/graphql', '/search/commits'])
 })
