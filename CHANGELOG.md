@@ -1,3 +1,9 @@
+## 4.2.0 (2026-12-28)
+
+### Features
+
+* **github:** remember emails with no avatar for a day ([#759](https://github.com/Kikobeats/unavatar/issues/759)) ([c8a589f](https://github.com/Kikobeats/unavatar/commit/c8a589f5da3b2d5113ef7fdceeb2cd1c308cda7b))
+
 ## 4.1.0 (2026-12-27)
 
 ### Features
