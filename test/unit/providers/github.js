@@ -957,7 +957,7 @@ test('github skips the commit search and remembers an email with no account', as
     [EMAIL_AVATAR_PATH]: emailAvatar(NO_ACCOUNT_ETAG)
   })
 
-  await state.github('a+b@example.com')
+  await state.github(' A+B@Example.com ')
   await state.github('a+b@example.com')
 
   t.is(state.outcome.value, NOT_FOUND)
