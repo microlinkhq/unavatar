@@ -605,9 +605,13 @@ const createAuthenticatedGithub = (answers, cacheOptions, attemptOptions) => {
   const state = { requests: [], accountChecks: [] }
   state.github = createGithub(
     async (url, opts) => {
-      const { pathname, searchParams } = new URL(url)
+      const { origin, pathname, searchParams } = new URL(url)
       if (pathname === EMAIL_AVATAR_PATH) {
-        state.accountChecks.push([opts.method, searchParams.get('email')])
+        state.accountChecks.push([
+          opts.method,
+          `${origin}${pathname}`,
+          searchParams.get('email')
+        ])
         state.accountCheckTimeout = opts.timeout
         const answer = answers[pathname] ?? emailAvatar('"a-picture"')
         return typeof answer === 'function' ? answer(opts) : answer
@@ -958,7 +962,9 @@ test('github skips the commit search and remembers an email with no account', as
 
   t.is(state.outcome.value, NOT_FOUND)
   t.deepEqual(state.requests, ['/graphql'])
-  t.deepEqual(state.accountChecks, [['HEAD', 'a+b@example.com']])
+  t.deepEqual(state.accountChecks, [
+    ['HEAD', 'https://avatars.githubusercontent.com/u/e', 'a+b@example.com']
+  ])
   t.deepEqual(state.accountCheckTimeout, { request: 1000 })
 })
 
@@ -1017,13 +1023,13 @@ for (const [name, answer] of [
   })
 }
 
-test('github does not spend a proxy request on the account check', async t => {
-  const state = createAuthenticatedGithub(NOBODY_ANSWERS, undefined, {
-    tier: 'datacenter'
+for (const tier of ['datacenter', 'residential']) {
+  test(`github does not spend a ${tier} proxy request on the account check`, async t => {
+    const state = createAuthenticatedGithub(NOBODY_ANSWERS, undefined, { tier })
+
+    await state.github(NOBODY_EMAIL)
+
+    t.deepEqual(state.accountChecks, [])
+    t.deepEqual(state.requests, ['/graphql', '/search/commits'])
   })
-
-  await state.github(NOBODY_EMAIL)
-
-  t.deepEqual(state.accountChecks, [])
-  t.deepEqual(state.requests, ['/graphql', '/search/commits'])
-})
+}
