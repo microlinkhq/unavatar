@@ -181,6 +181,39 @@ test('a proxy tier passes its agent and timeout to the request', async t => {
   t.deepEqual(opts.timeout, { request: 22000 })
 })
 
+test('a request can leave out the gotOpts of the attempt, keeping those of the provider', async t => {
+  const got = sinon.stub().resolves({ statusCode: 200, body: {} })
+  const { createApiProvider } = require('../../../src/util/api-provider')({
+    got,
+    PROXY_TIMEOUT: 8000,
+    onFetch: ({ attempt }) =>
+      attempt({
+        gotOpts: {
+          timeout: 500,
+          agent: 'proxy',
+          hooks: { beforeRequest: [() => {}] }
+        }
+      })
+  })
+  const provider = createApiProvider({
+    name: 'test-provider',
+    url: () => PROVIDER_URL,
+    gotOpts: () => ({ headers: { 'x-provider': 'yes' } }),
+    resolve: async ({ providerUrl, request }) => {
+      await request(providerUrl, undefined, { skipTierGotOpts: true })
+      return AVATAR_URL
+    }
+  })
+
+  await provider('kikobeats', context)
+
+  const [, opts] = got.firstCall.args
+  t.deepEqual(opts.timeout, { request: 8000 })
+  t.is(opts.agent, undefined)
+  t.is(opts.hooks?.beforeRequest, undefined)
+  t.is(opts.headers['x-provider'], 'yes')
+})
+
 test('provider gotOpts are merged into every request', async t => {
   const { provider, got } = createProvider({
     gotOpts: () => ({ headers: { 'user-agent': 'desktop' } })

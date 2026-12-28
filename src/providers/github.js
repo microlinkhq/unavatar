@@ -10,6 +10,11 @@ const httpStatus = require('../util/http-status')
 
 const GITHUB_API_URL = 'https://api.github.com'
 const GRAPHQL_URL = `${GITHUB_API_URL}/graphql`
+const EMAIL_AVATAR_URL = 'https://avatars.githubusercontent.com/u/e'
+const EMAIL_AVATAR_TIMEOUT = 1000
+const NO_ACCOUNT_ETAG =
+  '"6fc333308ecddc5d9d3c67b9df7f74161551c2cfa5f7229eb1286693ed377401"'
+const DIRECT_TIER = 'origin'
 const SEARCH_USERS_PER_PAGE = 10
 const SEARCH_COMMITS_PER_PAGE = 20
 const COMMIT_SEARCH_ACCEPT_HEADER = 'application/vnd.github+json'
@@ -61,6 +66,8 @@ const getSearchCommitsUrl = email =>
 
 const getUserUrl = login =>
   `${GITHUB_API_URL}/users/${encodeURIComponent(login)}`
+
+const getEmailAvatarUrl = email => `${EMAIL_AVATAR_URL}?${stringify({ email })}`
 
 const isOk = statusCode => statusCode < httpStatus.BAD_REQUEST
 const isRefusal = ({ blocked, statusCode }) =>
@@ -212,13 +219,33 @@ const createEmailLookup = ({ request, getCachedUser }) => {
     return profiles
   }
 
+  // An organization can show an email that has no account here, so this only
+  // rules out the people a commit search would find.
+  const hasNoPersonalAccount = async email => {
+    if (request.tier !== DIRECT_TIER) return false
+    const { statusCode, headers } = await request(
+      getEmailAvatarUrl(email),
+      {
+        method: 'HEAD',
+        timeout: { request: EMAIL_AVATAR_TIMEOUT },
+        https: { rejectUnauthorized: true }
+      },
+      { skipTierGotOpts: true }
+    ).catch(() => ({}))
+    return statusCode === httpStatus.OK && headers?.etag === NO_ACCOUNT_ETAG
+  }
+
+  const searchCommitsByEmail = async email => {
+    if (await hasNoPersonalAccount(email)) return []
+    return fetchSearchItems(getSearchCommitsUrl(email), {
+      headers: { accept: COMMIT_SEARCH_ACCEPT_HEADER }
+    })
+  }
+
   return {
     ...(request.isAuthenticated && { searchProfilesByEmail }),
     searchUsersByEmail: email => fetchSearchItems(getSearchUsersUrl(email)),
-    searchCommitsByEmail: email =>
-      fetchSearchItems(getSearchCommitsUrl(email), {
-        headers: { accept: COMMIT_SEARCH_ACCEPT_HEADER }
-      }),
+    searchCommitsByEmail,
     getUser: async login => {
       const profile = await getCachedUser(login, request)
       if (profile === undefined) isConclusive = false
