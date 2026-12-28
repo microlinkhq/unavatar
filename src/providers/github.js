@@ -225,7 +225,11 @@ const createEmailLookup = ({ request, getCachedUser }) => {
     if (request.tier !== DIRECT_TIER) return false
     const { statusCode, headers } = await request(
       getEmailAvatarUrl(email),
-      { method: 'HEAD', timeout: { request: EMAIL_AVATAR_TIMEOUT } },
+      {
+        method: 'HEAD',
+        timeout: { request: EMAIL_AVATAR_TIMEOUT },
+        https: { rejectUnauthorized: true }
+      },
       { skipTierGotOpts: true }
     ).catch(() => ({}))
     return statusCode === httpStatus.OK && headers?.etag === NO_ACCOUNT_ETAG

@@ -980,6 +980,21 @@ test('github keeps the timeout and hooks of the attempt off the account check', 
   t.falsy(state.accountCheckOpts.hooks?.beforeRequest?.includes(attemptHook))
 })
 
+test('github verifies the certificate of the account check without a token', async t => {
+  const state = createAuthenticatedGithub(
+    {
+      '/search/users': { body: { items: [] } },
+      '/search/commits': { body: { items: [] } }
+    },
+    undefined,
+    { isAuthenticated: false }
+  )
+
+  await state.github(NOBODY_EMAIL)
+
+  t.deepEqual(state.accountCheckOpts.https, { rejectUnauthorized: true })
+})
+
 test('github keeps the organization that shows an email with no account', async t => {
   const state = createAuthenticatedGithub({
     '/graphql': graphql([MICROLINK_PROFILE]),
