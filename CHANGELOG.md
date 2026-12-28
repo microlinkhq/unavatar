@@ -1,3 +1,9 @@
+## 4.3.0 (2026-12-28)
+
+### Features
+
+* **github:** skip the commit search for emails with no account ([#761](https://github.com/Kikobeats/unavatar/issues/761)) ([5dc0f7c](https://github.com/Kikobeats/unavatar/commit/5dc0f7c1dd7242341b44729e9fb2dc0fcb20384b))
+
 ## 4.2.0 (2026-12-28)
 
 ### Features
