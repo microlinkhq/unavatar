@@ -128,7 +128,7 @@
     "@keyvhq/offline": "~2.3.2",
     "@keyvhq/redis": "~2.3.3",
     "@kikobeats/got-guard": "~1.0.0",
-    "@metascraper/helpers": "~6.0.4",
+    "@metascraper/helpers": "~7.0.0",
     "bimi-url": "~2.0.0",
     "browserless": "~17.5.1",
     "cacheable-lookup": "~7.0.0",
